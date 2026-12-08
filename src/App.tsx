@@ -1,0 +1,1833 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  increment,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { motion } from 'motion/react';
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  CalendarClock,
+  Crown,
+  Dumbbell,
+  Edit3,
+  Flame,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Timer,
+  Trophy,
+  Users,
+  Utensils,
+  Zap,
+} from 'lucide-react';
+import {
+  ADMIN_EMAIL,
+  auth,
+  db,
+  handleFirestoreError,
+  logoutUser,
+  OperationType,
+  signInWithGoogle,
+  testConnection,
+} from './firebase';
+import {
+  AppearanceMode,
+  CommunityPost,
+  DailyLog,
+  Dialect,
+  LeaderboardEntry,
+  LuxuryTheme,
+  MascotStyle,
+  MealEntry,
+  NavTab,
+  NotificationItem,
+  PaymentMethodId,
+  PaymentRequest,
+  UserProfile,
+  VipPlanId,
+} from './types/zindoofit';
+import { DIALECT_LABELS } from './data/i18n';
+import { toBadiniText } from './data/badiniTranslator';
+import { DialectProvider } from './context/DialectContext';
+import { APP_MEDIA } from './assets/media';
+import { AnimatedImage } from './components/AnimatedImage';
+import { MascotCompanion } from './components/MascotCompanion';
+import { BeforeAfterMascotCard } from './components/BeforeAfterMascotCard';
+import { AiAssistantView } from './components/AiAssistantView';
+import { FoodDatabaseView } from './components/FoodDatabaseView';
+import { FastingGymBioView } from './components/FastingGymBioView';
+import { All100FeaturesHub } from './components/All100FeaturesHub';
+import { VipLuxuryHubView } from './components/VipLuxuryHubView';
+import { NotificationsDrawer } from './components/NotificationsDrawer';
+import { AdminPanelView } from './components/AdminPanelView';
+import { CommunityGamificationView } from './components/CommunityGamificationView';
+import { GoogleLoginGate } from './components/GoogleLoginGate';
+import { DailyPlannerView } from './components/DailyPlannerView';
+import { AnalyticsStudioView } from './components/AnalyticsStudioView';
+import { PandaHeroRig } from './components/PandaHeroRig';
+import { ProLogicStudioView } from './components/ProLogicStudioView';
+import { PrintableProgressReport } from './components/PrintableProgressReport';
+import {
+  MemberPublicProfileModal,
+  ProfileSettingsModal,
+  VipBadge,
+  VipCelebrationModal,
+} from './components/ProfileAndMemberModal';
+
+const GOAL_LABELS_BY_DIALECT: Record<Dialect, Record<UserProfile['goal'], string>> = {
+  sorani: {
+    keto_cut: 'دابەزاندنی چەوری و کیتۆ',
+    muscle_gain: 'زیادکردنی ماسولکە و جیم',
+    maintain: 'پاراستنی کێش و تەندروستی',
+    fasting: 'ڕۆژووی پچڕپچڕ و پاککردنەوە',
+  },
+  badini: {
+    keto_cut: 'کێمکرنا ڕوینێ لەشی و کیتۆ',
+    muscle_gain: 'زێدەکرنا ماسولکان و جیمێ',
+    maintain: 'پاراستنا سەنگی و ساخلەمیێ',
+    fasting: 'ڕۆژیا پچڕپچڕ و پاقژکرن',
+  },
+};
+
+const PLAN_LABELS_BY_DIALECT: Record<Dialect, Record<string, string>> = {
+  sorani: {
+    monthly_lite: 'پاکێجی مانگانە (٣٠ ڕۆژ)',
+    quarterly_pro: 'پاکێجی ٣ مانگە (٩٠ ڕۆژ)',
+    yearly_vip: 'پاکێجی ساڵانەی VIP (٣٦٥ ڕۆژ)',
+  },
+  badini: {
+    monthly_lite: 'پاکێجا هەیڤانە (٣٠ ڕۆژ)',
+    quarterly_pro: 'پاکێجا ٣ هەیڤان (٩٠ ڕۆژ)',
+    yearly_vip: 'پاکێجا سالانە یا VIP (٣٦٥ ڕۆژ)',
+  },
+};
+
+const TODAY_KEY = () => new Date().toISOString().slice(0, 10);
+
+const DEFAULT_LOG = (uid: string): DailyLog => ({
+  userId: uid,
+  dateKey: TODAY_KEY(),
+  calories: 0,
+  protein: 0,
+  fat: 0,
+  netCarbs: 0,
+  waterMl: 0,
+  weightKg: 0,
+  sleepHours: 0,
+  moodScore: 0,
+  ketonesMmol: 0,
+  glucoseMgDl: 0,
+  fastingHours: 0,
+  workoutsCount: 0,
+});
+
+const DAILY_LESSONS: Record<Dialect, string[]> = {
+  sorani: [
+    'کەمکردنەوەی کاربی سافی بۆ خوار ٢٠ گرام لە ڕۆژێکدا هۆرمۆنی ئینسۆلین دادەبەزێنێت و جەستە دەکاتە سوتێنەری چەوری.',
+    'پێش خەوتن مەگنیسیۆم و ئاوی پێویست بخۆرەوە بۆ ئەوەی قووڵایی خەو و ئامادەباشی ماسولکەکانت زیاد بکات.',
+    'خواردنی گۆشتی بەرخ و کەباب بێ نان لەگەڵ سەوزەی گەڵادار، کیتۆسز دەپارێزێت بێ ئەوەی برسی بیت.',
+  ],
+  badini: [
+    'کێمکرنا کاربا سافی بۆ بن ٢٠ گرامان د ڕۆژەکێ دا هۆرمۆنێ ئینسۆلینی دادئێخیت و لەش دکەتە سۆتنا ڕوینی.',
+    'بەری نڤستنێ مەگنیسیۆم و ئاڤا پێدڤی ڤەخۆ دا کو کویراتیا خەوا تە و ئامادەیا ماسولکێن تە زێدە ببیت.',
+    'خوارنا گۆشتێ بەرخی و کەبابێ بێ نان دگەل کەسکاتیا بەلگدار، کیتۆسزێ دپارێزیت بێی کو برسی ببی.',
+  ],
+};
+
+export default function App() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [dialect, setDialect] = useState<Dialect>(() => {
+    try {
+      return localStorage.getItem('zindoofit_dialect') === 'badini' ? 'badini' : 'sorani';
+    } catch {
+      return 'sorani';
+    }
+  });
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [todayLog, setTodayLog] = useState<DailyLog>(() => DEFAULT_LOG('guest'));
+  const [recentLogs, setRecentLogs] = useState<DailyLog[]>([]);
+  const [loggedMealsToday, setLoggedMealsToday] = useState<MealEntry[]>([]);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [liveToast, setLiveToast] = useState<NotificationItem | null>(null);
+  const [myPayments, setMyPayments] = useState<PaymentRequest[]>([]);
+  const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [connectionStatus, setConnectionStatus] = useState({
+    ok: true,
+    messageKu: 'پشکنینی پەیوەندی...',
+  });
+  const [localFreeChats, setLocalFreeChats] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem('zindoofit_free_chats') || '0');
+    } catch {
+      return 0;
+    }
+  });
+  const [localMascotStyle, setLocalMascotStyle] = useState<MascotStyle>('panda');
+  const [localMascotPokes, setLocalMascotPokes] = useState<number>(0);
+  const [localRamadanMode, setLocalRamadanMode] = useState<boolean>(false);
+  const [localTheme, setLocalTheme] = useState<LuxuryTheme>(() => {
+    try {
+      const saved = localStorage.getItem('zindoofit_theme') as LuxuryTheme | null;
+      return saved && ['cyber', 'gold', 'amethyst', 'crimson'].includes(saved) ? saved : 'cyber';
+    } catch {
+      return 'cyber';
+    }
+  });
+  const [appearance, setAppearance] = useState<AppearanceMode>(() => {
+    try {
+      return localStorage.getItem('zindoofit_appearance') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  const [scaleFreeMode, setScaleFreeMode] = useState<boolean>(false);
+  const [signingIn, setSigningIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState<boolean>(false);
+  const [inspectedMember, setInspectedMember] = useState<LeaderboardEntry | null>(null);
+  const [celebrationOpen, setCelebrationOpen] = useState<boolean>(false);
+  const [celebrationIsTrial, setCelebrationIsTrial] = useState<boolean>(false);
+  const [cssMorphWave, setCssMorphWave] = useState<boolean>(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const expiryCheckInFlightRef = useRef<boolean>(false);
+  const celebratedRef = useRef<boolean>(false);
+
+  const isAdmin = Boolean(user?.email && user.email.toLowerCase() === ADMIN_EMAIL);
+  const trialUsed = Boolean(profile?.trialStartedAt);
+  const trialDaysLeft = useMemo(() => {
+    const raw = profile?.trialStartedAt as { toMillis?: () => number; seconds?: number } | undefined;
+    if (!raw) return 0;
+    const startMs =
+      typeof raw.toMillis === 'function'
+        ? raw.toMillis()
+        : typeof raw.seconds === 'number'
+        ? raw.seconds * 1000
+        : 0;
+    if (!startMs) return 0;
+    const diffDays = (nowMs - startMs) / (1000 * 60 * 60 * 24);
+    return diffDays < 7 ? Math.max(1, Math.ceil(7 - diffDays)) : 0;
+  }, [profile?.trialStartedAt, nowMs]);
+
+  const isPaidVipActive = Boolean(
+    profile?.vipStatus === 'active' && (!profile.vipExpiresAtMs || profile.vipExpiresAtMs > nowMs)
+  );
+  const isVipEffective = isAdmin || isPaidVipActive || trialDaysLeft > 0;
+  const activeTheme: LuxuryTheme = isVipEffective ? 'gold' : profile?.customTheme || localTheme;
+  const freeChatsUsed = profile ? profile.freeAiChatsUsed : localFreeChats;
+
+  // Periodic clock tick for real-time trial & VIP expiration detection
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const tr = useCallback(
+    (sorani: string, badini?: string): string => {
+      if (dialect === 'sorani') return sorani;
+      return badini ?? toBadiniText(sorani);
+    },
+    [dialect]
+  );
+
+  const syncPublicLeaderboard = useCallback(
+    async (p: UserProfile, vipFlag: boolean, xpOverride?: number) => {
+      try {
+        const xpVal = Math.max(0, Math.round(xpOverride ?? (p.xp || 0)));
+        await setDoc(
+          doc(db, 'leaderboard', p.uid),
+          {
+            userId: p.uid,
+            displayName: (p.displayName || 'ئەندامی زیندفیت').slice(0, 80),
+            photoURL: (p.photoURL || '').slice(0, 15900),
+            isVip: vipFlag,
+            hideProfile: Boolean(vipFlag && p.hideProfileFromOthers),
+            bioKu: (p.bioKu || '').slice(0, 220),
+            goalKu: GOAL_LABELS_BY_DIALECT[dialect][p.goal] || 'کیتۆ و لەشجوانی',
+            xp: xpVal,
+            streakDays: Math.max(0, Math.round(p.streakDays || 0)),
+            level: Math.max(1, Math.floor(xpVal / 250) + 1),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // Non-blocking leaderboard sync
+      }
+    },
+    [dialect]
+  );
+
+  // Startup Firestore connection check
+  useEffect(() => {
+    testConnection().then(setConnectionStatus);
+  }, []);
+
+  // Auth Readiness Gate & Profile bootstrap
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+
+      if (!firebaseUser) {
+        setProfile(null);
+        celebratedRef.current = false;
+        return;
+      }
+
+      const userRef = doc(db, 'users', firebaseUser.uid);
+      try {
+        const snap = await getDoc(userRef);
+        if (!snap.exists()) {
+          const initialProfile: UserProfile = {
+            uid: firebaseUser.uid,
+            displayName: firebaseUser.displayName || 'بەکارهێنەری زیندفیت',
+            email: firebaseUser.email || '',
+            photoURL: (firebaseUser.photoURL || '').slice(0, 15900),
+            bioKu: '',
+            dialect,
+            weightKg: 78,
+            targetWeightKg: 70,
+            heightCm: 175,
+            age: 26,
+            gender: 'male',
+            activityLevel: 'moderate',
+            goal: 'keto_cut',
+            dailyCalorieGoal: 1950,
+            dailyNetCarbLimit: 25,
+            dailyWaterGoalMl: 2800,
+            xp: 0,
+            streakDays: 0,
+            freeAiChatsUsed: localFreeChats,
+            vipStatus: 'free',
+            vipPlan: '',
+            vipCelebrated: true,
+            vipExpiryNotifiedForMs: 0,
+            trialExpiredNotified: false,
+            hideProfileFromOthers: false,
+            role: 'user',
+            mascotStyle: 'panda',
+            mascotPokes: 0,
+            ramadanMode: false,
+            customTheme: localTheme,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(userRef, initialProfile);
+          setProfile(initialProfile);
+          const initAdmin = Boolean(firebaseUser.email && firebaseUser.email.toLowerCase() === ADMIN_EMAIL);
+          await syncPublicLeaderboard(initialProfile, initAdmin);
+        } else {
+          const data = snap.data() as UserProfile;
+          setProfile(data);
+          const resolvedDialect = data.dialect || dialect;
+          setDialect(resolvedDialect);
+          try {
+            localStorage.setItem('zindoofit_dialect', resolvedDialect);
+          } catch {
+            // ignore storage error
+          }
+          const existingAdmin = Boolean(firebaseUser.email && firebaseUser.email.toLowerCase() === ADMIN_EMAIL);
+          const existingPaidVip = Boolean(
+            data.vipStatus === 'active' && (!data.vipExpiresAtMs || data.vipExpiresAtMs > Date.now())
+          );
+          await syncPublicLeaderboard(data, existingAdmin || existingPaidVip);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
+      }
+    });
+    return unsub;
+  }, [localFreeChats, syncPublicLeaderboard]);
+
+  // Live Firestore Listeners (strictly gated on authReady && user)
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const uid = user.uid;
+    const dateKey = TODAY_KEY();
+
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (snap.exists()) {
+          const p = snap.data() as UserProfile;
+          setProfile(p);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}`)
+    );
+
+    const unsubLog = onSnapshot(
+      doc(db, 'users', uid, 'dailyLogs', dateKey),
+      (snap) => {
+        if (snap.exists()) {
+          setTodayLog(snap.data() as DailyLog);
+        } else {
+          setTodayLog(DEFAULT_LOG(uid));
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/dailyLogs/${dateKey}`)
+    );
+
+    const unsubRecentLogs = onSnapshot(
+      query(collection(db, 'users', uid, 'dailyLogs'), orderBy('dateKey', 'desc'), limit(14)),
+      (snap) => {
+        setRecentLogs(snap.docs.map((d) => d.data() as DailyLog));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/dailyLogs`)
+    );
+
+    const unsubMeals = onSnapshot(
+      query(
+        collection(db, 'users', uid, 'meals'),
+        where('dateKey', '==', dateKey),
+        limit(40)
+      ),
+      (snap) => {
+        setLoggedMealsToday(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealEntry, 'id'>) })));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/meals`)
+    );
+
+    const unsubNotifsPublic = onSnapshot(
+      query(
+        collection(db, 'notifications'),
+        where('targetUid', 'in', ['all', uid]),
+        limit(40)
+      ),
+      (snap) => {
+        const items = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<NotificationItem, 'id'>),
+        }));
+        setNotifications(items);
+        if (items.length > 0 && !snap.metadata.fromCache) {
+          const latest = items[0];
+          setLiveToast(latest);
+          window.setTimeout(() => setLiveToast(null), 5000);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
+    );
+
+    const unsubReadNotifs = onSnapshot(
+      query(collection(db, 'users', uid, 'readNotifications'), limit(100)),
+      (snap) => {
+        setReadNotifIds(snap.docs.map((d) => d.id));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/readNotifications`)
+    );
+
+    const unsubPayments = onSnapshot(
+      query(collection(db, 'payment_requests'), where('userId', '==', uid), limit(20)),
+      (snap) => {
+        setMyPayments(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PaymentRequest, 'id'>) }))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'payment_requests')
+    );
+
+    const unsubPosts = onSnapshot(
+      query(collection(db, 'community_posts'), orderBy('createdAt', 'desc'), limit(25)),
+      (snap) => {
+        setCommunityPosts(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityPost, 'id'>) }))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'community_posts')
+    );
+
+    const unsubLeader = onSnapshot(
+      query(collection(db, 'leaderboard'), orderBy('xp', 'desc'), limit(15)),
+      (snap) => {
+        setLeaderboard(snap.docs.map((d) => d.data() as LeaderboardEntry));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'leaderboard')
+    );
+
+    return () => {
+      unsubProfile();
+      unsubLog();
+      unsubRecentLogs();
+      unsubMeals();
+      unsubNotifsPublic();
+      unsubReadNotifs();
+      unsubPayments();
+      unsubPosts();
+      unsubLeader();
+    };
+  }, [authReady, user]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } catch {
+      setAuthError('نەتوانرا چوونەژوورەوە لە ڕێگەی گۆگڵ تەواو بکرێت. تکایە دووبارە هەوڵ بدە.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleUpdateProfileField = useCallback(
+    async (patch: Partial<UserProfile>) => {
+      if (!user) return;
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          ...patch,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+      }
+    },
+    [user]
+  );
+
+  const handleChangeDialect = useCallback(
+    (nextDialect: Dialect) => {
+      setDialect(nextDialect);
+      try {
+        localStorage.setItem('zindoofit_dialect', nextDialect);
+      } catch {
+        // ignore storage errors
+      }
+      if (user) {
+        handleUpdateProfileField({ dialect: nextDialect });
+      }
+    },
+    [user, handleUpdateProfileField]
+  );
+
+  const handleChangeTheme = useCallback(
+    async (theme: LuxuryTheme) => {
+      setLocalTheme(theme);
+      try {
+        localStorage.setItem('zindoofit_theme', theme);
+      } catch {
+        // ignore storage errors
+      }
+      if (user) {
+        await updateDoc(doc(db, 'users', user.uid), {
+          customTheme: theme,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    },
+    [user]
+  );
+
+  // Admin VIP activation celebration + Auto-switch permanently to Gold & Black Royal CSS
+  useEffect(() => {
+    if (
+      !user ||
+      !profile ||
+      profile.vipStatus !== 'active' ||
+      !isPaidVipActive ||
+      profile.vipCelebrated !== false ||
+      celebratedRef.current
+    ) {
+      return;
+    }
+
+    celebratedRef.current = true;
+    setCelebrationIsTrial(false);
+    setCelebrationOpen(true);
+    handleChangeTheme('gold');
+    updateDoc(doc(db, 'users', user.uid), {
+      vipCelebrated: true,
+      updatedAt: serverTimestamp(),
+    }).catch(() => undefined);
+    syncPublicLeaderboard(profile, true);
+  }, [user, profile, isPaidVipActive, handleChangeTheme, syncPublicLeaderboard]);
+
+  // Automatic Expiration & Direct System Notification for Paid VIP and 1-Time 7-Day Trial
+  useEffect(() => {
+    if (!user || !profile || expiryCheckInFlightRef.current) return;
+
+    const paidExpired = Boolean(
+      profile.vipStatus === 'active' &&
+        profile.vipExpiresAtMs &&
+        profile.vipExpiresAtMs > 0 &&
+        nowMs > profile.vipExpiresAtMs &&
+        profile.vipExpiryNotifiedForMs !== profile.vipExpiresAtMs
+    );
+
+    const trialExpired = Boolean(
+      profile.trialStartedAt &&
+        profile.vipStatus !== 'active' &&
+        trialDaysLeft === 0 &&
+        !profile.trialExpiredNotified
+    );
+
+    if (!paidExpired && !trialExpired) return;
+
+    expiryCheckInFlightRef.current = true;
+    (async () => {
+      try {
+        if (paidExpired && profile.vipExpiresAtMs) {
+          const expiredMs = profile.vipExpiresAtMs;
+          await updateDoc(doc(db, 'users', user.uid), {
+            vipStatus: 'free',
+            vipExpiryNotifiedForMs: expiredMs,
+            hideProfileFromOthers: false,
+            customTheme: trialDaysLeft > 0 || isAdmin ? 'gold' : 'cyber',
+            updatedAt: serverTimestamp(),
+          });
+
+          const notifId = `exp_vip_${user.uid}_${expiredMs}_${Date.now()}`;
+          const notifPayload = {
+            titleKu: 'ماوەی ئەندامێتیی VIPـەکەت کۆتایی هات',
+            bodyKu:
+              'ماوەی بەشداریکردنی VIPـت لە زیندفیت تەواو بوو و نیشانەی VIP و جلی شاهانەی پاندا وەستێنرا. دەتوانیت هەر کاتێک پاکێجێکی نوێ بکڕیتەوە.',
+            category: 'system' as const,
+            targetUid: user.uid,
+            createdBy: user.uid,
+            createdAt: serverTimestamp(),
+          };
+          await setDoc(doc(db, 'notifications', notifId), notifPayload);
+          await syncPublicLeaderboard({ ...profile, hideProfileFromOthers: false }, isAdmin || trialDaysLeft > 0);
+          setLiveToast({ id: notifId, ...notifPayload });
+        }
+
+        if (trialExpired) {
+          await updateDoc(doc(db, 'users', user.uid), {
+            trialExpiredNotified: true,
+            hideProfileFromOthers: false,
+            customTheme: isAdmin || isPaidVipActive ? 'gold' : 'cyber',
+            updatedAt: serverTimestamp(),
+          });
+
+          const notifId = `exp_trial_${user.uid}_${Date.now()}`;
+          const notifPayload = {
+            titleKu: 'ماوەی تاقیکردنەوەی ٧ ڕۆژە کۆتایی هات',
+            bodyKu:
+              'ماوەی تاقیکردنەوەی بێبەرامبەری یەکجاریت تەواو بوو. بۆ گەڕانەوە بۆ تایبەتمەندییە VIPـەکان و جلی شاهانەی پاندا، یەکێک لە پاکێجەکان هەڵبژێرە.',
+            category: 'system' as const,
+            targetUid: user.uid,
+            createdBy: user.uid,
+            createdAt: serverTimestamp(),
+          };
+          await setDoc(doc(db, 'notifications', notifId), notifPayload);
+          await syncPublicLeaderboard({ ...profile, hideProfileFromOthers: false }, isAdmin || isPaidVipActive);
+          setLiveToast({ id: notifId, ...notifPayload });
+        }
+      } catch {
+        // Retry silently on next tick if transient error
+      } finally {
+        expiryCheckInFlightRef.current = false;
+      }
+    })();
+  }, [user, profile, nowMs, trialDaysLeft, isAdmin, isPaidVipActive, syncPublicLeaderboard]);
+
+  const handleSaveProfileDetails = async (patch: {
+    displayName: string;
+    photoURL: string;
+    bioKu: string;
+    hideProfileFromOthers: boolean;
+  }) => {
+    if (!user || !profile) return;
+    await updateDoc(doc(db, 'users', user.uid), {
+      displayName: patch.displayName,
+      photoURL: patch.photoURL,
+      bioKu: patch.bioKu,
+      hideProfileFromOthers: isVipEffective ? patch.hideProfileFromOthers : false,
+      updatedAt: serverTimestamp(),
+    });
+    const updatedProfile: UserProfile = {
+      ...profile,
+      ...patch,
+      hideProfileFromOthers: isVipEffective ? patch.hideProfileFromOthers : false,
+    };
+    setProfile(updatedProfile);
+    await syncPublicLeaderboard(updatedProfile, isVipEffective);
+  };
+
+  const handleStartFreeTrial = async () => {
+    if (!user || profile?.trialStartedAt) return;
+    try {
+      setCelebrationIsTrial(true);
+      setCelebrationOpen(true);
+      setLocalTheme('gold');
+      await updateDoc(doc(db, 'users', user.uid), {
+        trialStartedAt: serverTimestamp(),
+        trialExpiredNotified: false,
+        customTheme: 'gold',
+        updatedAt: serverTimestamp(),
+      });
+      if (profile) {
+        await syncPublicLeaderboard(profile, true);
+      }
+    } catch (error) {
+      setCelebrationOpen(false);
+      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+    }
+  };
+
+  const handleUpdateTodayLog = async (patch: Partial<DailyLog>) => {
+    const nextLog: DailyLog = { ...todayLog, ...patch, dateKey: TODAY_KEY() };
+    setTodayLog(nextLog);
+    if (!user) return;
+
+    const payload: Record<string, unknown> = {
+      userId: user.uid,
+      dateKey: TODAY_KEY(),
+      calories: Math.max(0, Math.round(nextLog.calories || 0)),
+      protein: Math.max(0, Math.round(nextLog.protein || 0)),
+      fat: Math.max(0, Math.round(nextLog.fat || 0)),
+      netCarbs: Math.max(0, Math.round(nextLog.netCarbs || 0)),
+      waterMl: Math.max(0, Math.round(nextLog.waterMl || 0)),
+      sleepHours: Math.min(24, Math.max(0, Number(nextLog.sleepHours || 0))),
+      ketonesMmol: Math.min(15, Math.max(0, Number(nextLog.ketonesMmol || 0))),
+      fastingHours: Math.min(168, Math.max(0, Number(nextLog.fastingHours || 0))),
+      workoutsCount: Math.max(0, Math.round(nextLog.workoutsCount || 0)),
+      updatedAt: serverTimestamp(),
+    };
+    if (nextLog.weightKg && nextLog.weightKg >= 20 && nextLog.weightKg <= 400) {
+      payload.weightKg = Number(nextLog.weightKg);
+    }
+    if (nextLog.moodScore && nextLog.moodScore >= 1 && nextLog.moodScore <= 10) {
+      payload.moodScore = Math.round(nextLog.moodScore);
+    }
+    if (nextLog.glucoseMgDl && nextLog.glucoseMgDl >= 30 && nextLog.glucoseMgDl <= 600) {
+      payload.glucoseMgDl = Math.round(nextLog.glucoseMgDl);
+    }
+    if (nextLog.notes && nextLog.notes.trim()) {
+      payload.notes = nextLog.notes.slice(0, 580);
+    }
+
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'dailyLogs', TODAY_KEY()), payload, { merge: true });
+      await updateDoc(doc(db, 'users', user.uid), {
+        xp: increment(15),
+        updatedAt: serverTimestamp(),
+      });
+      if (profile) {
+        await syncPublicLeaderboard(profile, isVipEffective, (profile.xp || 0) + 15);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/dailyLogs/${TODAY_KEY()}`);
+    }
+  };
+
+  const handleLogMeal = async (meal: Omit<MealEntry, 'id' | 'userId' | 'createdAt'>) => {
+    const updatedTotals: Partial<DailyLog> = {
+      calories: (todayLog.calories || 0) + meal.calories,
+      protein: (todayLog.protein || 0) + meal.protein,
+      fat: (todayLog.fat || 0) + meal.fat,
+      netCarbs: (todayLog.netCarbs || 0) + meal.netCarbs,
+    };
+
+    if (!user) {
+      setTodayLog((p) => ({ ...p, ...updatedTotals }));
+      setLoggedMealsToday((p) => [{ ...meal, userId: 'guest' }, ...p]);
+      return;
+    }
+
+    const mealId = `meal_${Date.now()}`;
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'meals', mealId), {
+        ...meal,
+        userId: user.uid,
+        createdAt: serverTimestamp(),
+      });
+      await handleUpdateTodayLog(updatedTotals);
+      const nextXp = (profile?.xp || 0) + 25;
+      if (profile) {
+        await syncPublicLeaderboard(profile, isVipEffective, nextXp);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}/meals/${mealId}`);
+    }
+  };
+
+  const handleConsumeFreeChat = async () => {
+    if (isVipEffective) return;
+    const nextCount = freeChatsUsed + 1;
+    setLocalFreeChats(nextCount);
+    localStorage.setItem('zindoofit_free_chats', String(nextCount));
+    if (user) {
+      await handleUpdateProfileField({ freeAiChatsUsed: nextCount });
+    }
+  };
+
+  const handleSaveAiPlan = async (
+    type: 'chat' | 'meal_plan' | 'workout_plan' | 'food_scan',
+    prompt: string,
+    response: string
+  ) => {
+    if (!user) return;
+    const planId = `plan_${Date.now()}`;
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'aiPlans', planId), {
+        userId: user.uid,
+        type,
+        prompt: prompt.slice(0, 950),
+        response: response.slice(0, 7800),
+        createdAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}/aiPlans/${planId}`);
+    }
+  };
+
+  const handleSubmitPayment = async (payload: {
+    planId: VipPlanId;
+    amountIqd: number;
+    paymentMethod: PaymentMethodId;
+    transactionRef: string;
+    note: string;
+  }) => {
+    if (!user) return;
+    const reqId = `pay_${Date.now()}`;
+    try {
+      await setDoc(doc(db, 'payment_requests', reqId), {
+        userId: user.uid,
+        userEmail: user.email || '',
+        userName: profile?.displayName || user.displayName || '',
+        planId: payload.planId,
+        amountIqd: payload.amountIqd,
+        paymentMethod: payload.paymentMethod,
+        transactionRef: payload.transactionRef,
+        note: payload.note,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `payment_requests/${reqId}`);
+    }
+  };
+
+  const handleMarkNotifRead = async (notifId: string) => {
+    if (!user || readNotifIds.includes(notifId)) return;
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'readNotifications', notifId), {
+        notifId,
+        readAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}/readNotifications/${notifId}`);
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    for (const n of notifications) {
+      if (!readNotifIds.includes(n.id)) {
+        await handleMarkNotifRead(n.id);
+      }
+    }
+  };
+
+  const handleCreatePost = async (payload: {
+    category: 'story' | 'question';
+    titleKu: string;
+    bodyKu: string;
+  }) => {
+    if (!user) return;
+    const postId = `post_${Date.now()}`;
+    try {
+      await setDoc(doc(db, 'community_posts', postId), {
+        userId: user.uid,
+        authorName: profile?.displayName || user.displayName || 'ئەندام',
+        authorPhotoURL: (profile?.photoURL || user.photoURL || '').slice(0, 15900),
+        authorIsVip: isVipEffective,
+        category: payload.category,
+        titleKu: payload.titleKu,
+        bodyKu: payload.bodyKu,
+        likesCount: 0,
+        createdAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `community_posts/${postId}`);
+    }
+  };
+
+  const handleLikePost = async (postId: string) => {
+    if (!user) return;
+    try {
+      await updateDoc(doc(db, 'community_posts', postId), {
+        likesCount: increment(1),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `community_posts/${postId}`);
+    }
+  };
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !readNotifIds.includes(n.id)).length,
+    [notifications, readNotifIds]
+  );
+
+  const labels = DIALECT_LABELS[dialect];
+  const calGoal = profile?.dailyCalorieGoal || 1950;
+  const carbLimit = profile?.dailyNetCarbLimit || 25;
+  const waterGoal = profile?.dailyWaterGoalMl || 2800;
+  const ketosisWarning = (todayLog.netCarbs || 0) >= Math.max(15, carbLimit - 5);
+
+  const mascotStyle = profile?.mascotStyle || localMascotStyle;
+  const mascotPokes = profile?.mascotPokes ?? localMascotPokes;
+  const ramadanMode = profile?.ramadanMode ?? localRamadanMode;
+
+  const translatedConnection = {
+    ok: connectionStatus.ok,
+    messageKu: tr(connectionStatus.messageKu),
+  };
+
+  if (!authReady) {
+    return (
+      <DialectProvider dialect={dialect} setDialect={handleChangeDialect}>
+        <div
+          dir="rtl"
+          data-theme={activeTheme}
+          className="min-h-screen bg-[#05080F] text-slate-100 flex flex-col items-center justify-center gap-4 p-6"
+        >
+          <div className="w-12 h-12 rounded-2xl border-2 border-lime-400 border-t-transparent animate-spin" />
+          <div className="text-sm font-bold text-lime-300">
+            {tr(
+              'ئامادەکردنی زیندفیت و دڵنیابوونەوە لە هەژماری گۆگڵ...',
+              'ئامادەکرنا زیندفیت و پشتڕاستکرنا هەژمارا گۆگڵی...'
+            )}
+          </div>
+        </div>
+      </DialectProvider>
+    );
+  }
+
+  if (!user) {
+    return (
+      <DialectProvider dialect={dialect} setDialect={handleChangeDialect}>
+        <div data-theme={activeTheme}>
+          <GoogleLoginGate
+            onSignIn={handleGoogleSignIn}
+            loadingAuth={signingIn}
+            authError={authError ? tr(authError) : null}
+            connectionStatus={translatedConnection}
+          />
+        </div>
+      </DialectProvider>
+    );
+  }
+
+  return (
+    <DialectProvider dialect={dialect} setDialect={handleChangeDialect}>
+    <div
+      dir="rtl"
+      data-theme={activeTheme}
+      data-vip-mode={isVipEffective ? 'royal' : 'standard'}
+      data-appearance={appearance}
+      className="min-h-screen bg-[var(--surface-bg)] text-slate-100 relative overflow-x-hidden pb-24 transition-all duration-700"
+    >
+      {/* Full-Site Golden CSS Transformation Wave right after clicking "ڕازیم" */}
+      {cssMorphWave && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[90] vip-css-morph-wave bg-[radial-gradient(circle_at_center,rgba(250,204,21,0.55),rgba(217,119,6,0.35),rgba(0,0,0,0.85))] no-print"
+        />
+      )}
+
+      {/* Skip to main content accessibility link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-lime-400 focus:text-slate-950 focus:font-bold"
+      >
+        {labels.skipToContent}
+      </a>
+
+      {/* Ambient Subtle Background Motion */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -top-40 -right-40 w-96 h-96 rounded-full bg-lime-500/15 blur-3xl ambient-glow"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed top-1/3 -left-40 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl ambient-glow"
+      />
+
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070A0F]/85 backdrop-blur-xl no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Official ZindFit Brand Logo & Wordmark */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-white whitespace-nowrap hover:text-amber-300 transition-colors"
+            >
+              <img
+                src={APP_MEDIA.zindfitLogo}
+                alt="لۆگۆی زیندفیت"
+                className="w-10 h-10 rounded-xl object-contain bg-black p-0.5 border border-amber-400/60 shadow-md"
+              />
+              <span>زیندفیت</span>
+            </button>
+            {isVipEffective && <VipBadge compact />}
+          </div>
+
+          {/* Zone 2: 5 Single-Line Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-slate-300">
+            {[
+              { id: 'dashboard', label: labels.navDashboard },
+              { id: 'ai', label: labels.navAi },
+              { id: 'foods', label: labels.navFoods },
+              { id: 'fasting_gym', label: labels.navFastingGym },
+              { id: 'features_100', label: labels.navFeatures100 },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id as NavTab)}
+                className={`whitespace-nowrap shrink-0 pb-0.5 transition-colors border-b-2 ${
+                  activeTab === item.id
+                    ? 'text-lime-400 border-lime-400 font-bold'
+                    : 'border-transparent hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Zone 3: Profile Edit, Notifications & Sign Out */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setProfileModalOpen(true)}
+              aria-label="پڕۆفایل و وێنەکەم"
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/10 hover:border-amber-400/60 transition-colors flex items-center gap-2 text-xs font-bold text-slate-100 max-w-[160px]"
+            >
+              {profile?.photoURL || user.photoURL ? (
+                <img
+                  src={profile?.photoURL || user.photoURL || ''}
+                  alt={profile?.displayName || 'پڕۆفایل'}
+                  className="w-6 h-6 rounded-lg object-cover border border-amber-400/40 shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="w-6 h-6 rounded-lg bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
+                  {(profile?.displayName || 'ز').slice(0, 1)}
+                </span>
+              )}
+              <span className="truncate hidden sm:inline">{profile?.displayName || user.displayName}</span>
+              <Edit3 className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              aria-label="ئاگادارکردنەوەکان"
+              className="relative p-2.5 rounded-xl bg-slate-900 border border-white/10 text-slate-200 hover:border-lime-400/50 transition-colors"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-slate-950 font-mono-num font-bold text-[10px] flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => logoutUser()}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs font-bold text-slate-200 hover:border-rose-400/50 hover:text-rose-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{labels.signOut}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                className="px-4 py-2 rounded-xl bg-lime-400 text-slate-950 text-xs font-extrabold hover:bg-lime-300 transition-colors whitespace-nowrap shrink-0"
+              >
+                {labels.signInGoogle}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Sub-Toolbar for Planner, Analytics, Community, VIP, Themes, Dialect & Admin */}
+      <div className="border-b border-white/10 bg-slate-950/75 backdrop-blur-lg no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('planner')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'planner' ? 'bg-lime-400 text-slate-950 font-bold' : 'bg-slate-900 text-slate-200 hover:text-white'
+              }`}
+            >
+              <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" /> {tr('پلاندانەری ڕۆژانە', 'پلاندانەرێ ڕۆژانە')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'analytics' ? 'bg-cyan-400 text-slate-950 font-bold' : 'bg-slate-900 text-cyan-200 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" /> {tr('شیکاری و ڕاپۆرت', 'شیکاری و ڕاپۆرت')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pro_tools')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'pro_tools' ? 'bg-emerald-400 text-slate-950 font-bold' : 'bg-slate-900 text-emerald-300 hover:text-white'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" aria-hidden="true" /> {tr('ئامرازە پڕۆکان (٣٠)', 'ئامرازێن پرۆ (٣٠)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('community')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'community' ? 'bg-cyan-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" aria-hidden="true" /> {labels.navCommunity}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('vip')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'vip' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-900 text-amber-300 hover:bg-slate-800'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" aria-hidden="true" /> {labels.navVip}
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('admin')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap ${
+                  activeTab === 'admin' ? 'bg-lime-400 text-slate-950' : 'bg-emerald-500/20 text-lime-300 border border-lime-400/40'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> {labels.navAdmin}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                const next: AppearanceMode = appearance === 'dark' ? 'light' : 'dark';
+                setAppearance(next);
+                try {
+                  localStorage.setItem('zindoofit_appearance', next);
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              aria-label={tr('گۆڕینی دۆخی ڕووناک و تاریک', 'گوهۆرینا دۆخێ ڕوناهی و تاری')}
+              className="p-1.5 rounded-lg bg-slate-900 border border-white/10 text-amber-300 hover:border-amber-300/60"
+            >
+              {appearance === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5 text-cyan-500" />}
+            </button>
+
+            {/* Locked Royal Gold Badge for VIP/Trial vs 4 Theme Dots for Standard Users */}
+            {isVipEffective ? (
+              <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/50 text-amber-200 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
+                <Crown className="w-3 h-3" aria-hidden="true" />
+                {tr('ڕووکاری شاهانەی زێڕین و ڕەش', 'ڕووکارێ شاهانە یێ زێڕین و ڕەش')}
+              </span>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-slate-900 border border-white/10 rounded-lg px-2 py-1">
+                <Palette className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                {(
+                  [
+                    { id: 'cyber', label: tr('سایبەر', 'سایبەر'), swatch: 'bg-lime-400' },
+                    { id: 'gold', label: tr('زێڕین و ڕەش', 'زێڕین و ڕەش'), swatch: 'bg-amber-400' },
+                    { id: 'amethyst', label: tr('ئەڵماس', 'ئەلماس'), swatch: 'bg-purple-400' },
+                    { id: 'crimson', label: tr('یاقووت', 'یاقووت'), swatch: 'bg-rose-400' },
+                  ] as const
+                ).map((thm) => (
+                  <button
+                    key={thm.id}
+                    type="button"
+                    title={thm.label}
+                    aria-label={thm.label}
+                    onClick={() => handleChangeTheme(thm.id)}
+                    className={`w-4 h-4 rounded-full ${thm.swatch} transition-transform ${
+                      activeTheme === thm.id ? 'scale-125 ring-2 ring-white' : 'opacity-65 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <span className="text-slate-400">{labels.dialectLabel}:</span>
+              <div className="flex p-0.5 rounded-lg bg-slate-900 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => handleChangeDialect('sorani')}
+                  className={`px-2.5 py-1 rounded-md font-semibold ${
+                    dialect === 'sorani' ? 'bg-lime-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  سۆرانی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeDialect('badini')}
+                  className={`px-2.5 py-1 rounded-md font-semibold ${
+                    dialect === 'badini' ? 'bg-lime-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  بادینی
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Notification Popup */}
+      {liveToast && (
+        <div className="fixed top-20 left-4 z-50 max-w-sm glass-panel rounded-2xl p-4 border border-lime-400/50 shadow-2xl no-print">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-lime-400">{tr('ئاگادارکردنەوەی نوێ', 'ئاگەهداریا نوو')}</div>
+              <div className="text-sm font-bold text-white mt-0.5">{tr(liveToast.titleKu)}</div>
+              <p className="text-xs text-slate-300 mt-1">{tr(liveToast.bodyKu)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              {tr('داخستن', 'گرتن')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8 relative z-10 no-print">
+        {authError && (
+          <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
+            {authError}
+          </div>
+        )}
+
+        {activeTab === 'dashboard' && (
+          <div className="space-y-8">
+            {/* Royal Executive Hero 2-Column Split */}
+            <section className="grid lg:grid-cols-12 gap-6 items-stretch">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                className="lg:col-span-7 luxury-card royal-shimmer rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6"
+              >
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      {(profile?.photoURL || user.photoURL) && (
+                        <img
+                          src={profile?.photoURL || user.photoURL || ''}
+                          alt={profile?.displayName || 'ئەندام'}
+                          className="w-9 h-9 rounded-full border border-lime-400/50 object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <div>
+                        <div className="text-lime-400 font-bold flex items-center gap-2">
+                          <span>{tr('بەخێربێیتەوە،', 'بخێرهاتیڤە،')} {profile?.displayName || user.displayName}</span>
+                          {isVipEffective && <VipBadge compact />}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono-num">
+                          {tr('ئاستی', 'ئاستێ')} {Math.max(1, Math.floor((profile?.xp || 0) / 250) + 1)} · {profile?.xp || 0} XP · {tr('زنجیرەی', 'زنجیرەیا')} {profile?.streakDays || 0} {tr('ڕۆژ', 'ڕۆژ')}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-amber-300 font-bold flex items-center gap-1">
+                        <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isVipEffective
+                          ? trialDaysLeft > 0
+                            ? tr(`VIP تاقیکردنەوە (${trialDaysLeft} ڕۆژ ماوە)`, `VIP جەرباندن (${trialDaysLeft} ڕۆژ ماینە)`)
+                            : tr('ئەندامی شاهانەی VIP', 'ئەندامێ شاهانە یێ VIP')
+                          : tr('ئەژماری ئاسایی · ئامادە بۆ VIP', 'هەژمارا ئاسایی · بەرهەڤ بۆ VIP')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalOpen(true)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/10 text-[11px] text-slate-200 hover:border-amber-400/60"
+                      >
+                        {tr('دەستکاری', 'دەستکاری')}
+                      </button>
+                    </div>
+                  </div>
+                  <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight luxury-gradient-text">
+                    {labels.welcomeHero}
+                  </h1>
+                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+                    {labels.heroSubtitle}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ai')}
+                    className="px-5 py-3 rounded-xl bg-gradient-to-r from-lime-400 to-cyan-300 text-slate-950 font-extrabold text-sm hover:brightness-105 transition-all flex items-center gap-2 whitespace-nowrap shadow-lg shadow-lime-400/20"
+                  >
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    {tr('گفتوگۆ لەگەڵ «یارمەتیدەری تۆ»', 'ئاخفتن دگەل «هاریکارێ تە»')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('planner')}
+                    className="px-5 py-3 rounded-xl bg-slate-900 border border-amber-400/35 text-amber-300 font-bold text-sm hover:border-amber-300 transition-colors whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <CalendarClock className="w-4 h-4" aria-hidden="true" />
+                    {tr('پلاندانەری ڕۆژانە', 'پلاندانەرێ ڕۆژانە')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('foods')}
+                    className="px-4 py-3 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-sm hover:border-cyan-400/60 transition-colors whitespace-nowrap"
+                  >
+                    {tr('خواردنە کوردییەکان (٢٨٠+)', 'خوارنێن کوردی (٢٨٠+)')}
+                  </button>
+                </div>
+              </motion.div>
+
+              <div className="lg:col-span-5 flex flex-col gap-4">
+                <div className="luxury-card rounded-3xl p-4 flex items-center justify-between gap-4 bg-gradient-to-br from-slate-900/95 via-[#0B111E] to-lime-950/20">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <Trophy className="w-4 h-4" aria-hidden="true" />
+                      {isVipEffective
+                        ? tr('پاندای شاهانەی VIPـی تۆ', 'پاندایێ شاهانە یێ VIP یێ تە')
+                        : tr('هاوڕێی پاڵەوانی ئەمڕۆت', 'هەڤالێ قەهرەمانێ تە یێ ئەڤرۆ')}
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {isVipEffective
+                        ? tr('پاندای زیندفیت بە تاجی زێڕین و جلی شاهانەی VIPـەوە لە خوارەوەی شاشەکە ئامادەیە!', 'پاندایێ زیندفیت ب تاجا زێڕین و جلکێن شاهانە یێن VIP ل خوارێ شاشێ بەرهەڤە!')
+                        : tr('پاندای زیندفیت ئامادەیە! لە خوارەوەی شاشەکە دەتوانیت یاریی لەگەڵ بکەیت و ڕاستەوخۆ یارمەتیت بدات.', 'پاندایێ زیندفیت بەرهەڤە! ل خوارێ شاشێ دشێی یاریێ دگەل بکەی و ئێکسەر هاریکاریا تە بکەت.')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('analytics')}
+                      className="text-xs font-bold text-lime-300 hover:text-lime-200 inline-flex items-center gap-1"
+                    >
+                      {tr('بینینی شیکاریی تەواو ←', 'دیتنا شیکاریا تەمام ←')}
+                    </button>
+                  </div>
+                  <div className="shrink-0 float-slow">
+                    <PandaHeroRig variant="after" actionMode="workout" vipOutfit={isVipEffective} className="w-24 h-28" />
+                  </div>
+                </div>
+
+                <AnimatedImage
+                  src={APP_MEDIA.heroZindooFitness}
+                  alt={tr('ستۆدیۆی لەشجوانی و کیتۆی زیندفیت', 'ستۆدیۆیا لەشجوانی و کیتۆیا زیندفیت')}
+                  aspectClassName="flex-1 min-h-[150px] rounded-3xl border border-white/10"
+                  fallbackTitle="زیندفیت"
+                  priority
+                />
+              </div>
+            </section>
+
+            {/* 6-Module Royal Quick Command Strip */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {[
+                { id: 'planner', title: tr('پلاندانەری ڕۆژانە', 'پلاندانەرێ ڕۆژانە'), sub: tr('BMR و خشتەی کاتژمێر', 'BMR و خشتێ دەمژمێرێ'), icon: CalendarClock, color: 'text-lime-400', border: 'hover:border-lime-400/60' },
+                { id: 'analytics', title: tr('شیکاری و ڕاپۆرت', 'شیکاری و ڕاپۆرت'), sub: tr('بازنەی ماکرۆ و کێش', 'بازنەیا ماکرۆ و سەنگی'), icon: BarChart3, color: 'text-cyan-300', border: 'hover:border-cyan-400/60' },
+                { id: 'foods', title: tr('٢٨٠+ خواردنی کوردی', '٢٨٠+ خوارنێن کوردی'), sub: tr('کالۆری و دۆخی ڕەمەزان', 'کالۆری و دۆخێ ڕەمەزانێ'), icon: Utensils, color: 'text-emerald-300', border: 'hover:border-emerald-400/60' },
+                { id: 'fasting_gym', title: tr('جیم و ڕۆژوو', 'جیم و ڕۆژی'), sub: tr('تایمەری ١٦:٨ و 1RM', 'دەمژمێرا ١٦:٨ و 1RM'), icon: Dumbbell, color: 'text-orange-300', border: 'hover:border-orange-400/60' },
+                { id: 'vip', title: tr('ستۆدیۆی VIP', 'ستۆدیۆیا VIP'), sub: tr('٤٠ تایبەتمەندیی شاهانە', '٤٠ تایبەتمەندیێن شاهانە'), icon: Crown, color: 'text-amber-300', border: 'hover:border-amber-400/60' },
+                { id: 'features_100', title: tr('١٠٠ تایبەتمەندی', '١٠٠ تایبەتمەندی'), sub: tr('ئامرازە گشتییەکان', 'ئامرازێن گشتی'), icon: Zap, color: 'text-fuchsia-300', border: 'hover:border-fuchsia-400/60' },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id as NavTab)}
+                    className={`luxury-card text-right rounded-2xl p-4 space-y-1.5 border border-white/10 ${item.border}`}
+                  >
+                    <Icon className={`w-5 h-5 ${item.color}`} aria-hidden="true" />
+                    <div className="text-xs font-extrabold text-white">{item.title}</div>
+                    <div className="text-[11px] text-slate-400">{item.sub}</div>
+                  </button>
+                );
+              })}
+            </section>
+
+            {/* Ketosis Risk Alert (#7) */}
+            {ketosisWarning && (
+              <div className="rounded-2xl bg-orange-500/15 border border-orange-400/40 p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-sm text-orange-200 font-semibold">
+                  <AlertTriangle className="w-5 h-5 text-orange-400 shrink-0" aria-hidden="true" />
+                  <span>
+                    {tr(
+                      `هۆشداریی کیتۆسز: کاربی سافیی ئەمڕۆت گەیشتووەتە ${todayLog.netCarbs} گرام لە سنووری ${carbLimit} گرام!`,
+                      `ئاگەهداریا کیتۆسزێ: کاربا سافی یا ئەڤرۆ گەهشتە ${todayLog.netCarbs} گرامان ژ سنۆرێ ${carbLimit} گرامان!`
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('foods')}
+                  className="px-3 py-1.5 rounded-lg bg-orange-400 text-slate-950 font-bold text-xs whitespace-nowrap"
+                >
+                  {tr('خواردنی بێ کارب هەڵبژێرە', 'خوارنا بێ کارب هەلبژێرە')}
+                </button>
+              </div>
+            )}
+
+            {/* 6-Column Bio-Telemetry KPI Strip */}
+            <section className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 font-mono-num">
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="text-xs text-slate-400">{labels.todayCalories}</div>
+                <div className="text-xl font-extrabold text-white">
+                  {todayLog.calories || 0} <span className="text-xs text-slate-400">/ {calGoal}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-lime-400 to-emerald-400 transition-all duration-500"
+                    style={{ width: `${Math.min(100, ((todayLog.calories || 0) / calGoal) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="text-xs text-slate-400">{labels.netCarbs}</div>
+                <div className="text-xl font-extrabold text-orange-300">
+                  {todayLog.netCarbs || 0}گ <span className="text-xs text-slate-400">/ {carbLimit}گ</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-orange-400 to-amber-300 transition-all duration-500"
+                    style={{ width: `${Math.min(100, ((todayLog.netCarbs || 0) / carbLimit) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="text-xs text-slate-400">{labels.proteinGoal}</div>
+                <div className="text-xl font-extrabold text-cyan-300">
+                  {todayLog.protein || 0}گ <span className="text-xs text-slate-400">/ ١٣٥گ</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 to-sky-400 transition-all duration-500"
+                    style={{ width: `${Math.min(100, ((todayLog.protein || 0) / 135) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{labels.waterIntake}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateTodayLog({ waterMl: (todayLog.waterMl || 0) + 250 })}
+                    className="text-cyan-300 hover:text-cyan-200 font-bold"
+                  >
+                    +٢٥٠ مل
+                  </button>
+                </div>
+                <div className="text-xl font-extrabold text-cyan-200">
+                  {todayLog.waterMl || 0} <span className="text-xs text-slate-400">/ {waterGoal}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-500"
+                    style={{ width: `${Math.min(100, ((todayLog.waterMl || 0) / waterGoal) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>کیتۆن</span>
+                  <Activity className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                </div>
+                <div className="text-xl font-extrabold text-amber-300">
+                  {todayLog.ketonesMmol || 0} <span className="text-xs text-slate-400">mmol</span>
+                </div>
+                <div className="text-[11px] text-emerald-300">
+                  {(todayLog.ketonesMmol || 0) === 0
+                    ? tr('هێشتا تۆمار نەکراوە', 'هێشتا نەهاتیە تۆمارکرن')
+                    : (todayLog.ketonesMmol || 0) >= 0.8
+                    ? tr('کیتۆسیسی چالاکە', 'کیتۆسیس یا چالاکە')
+                    : tr('سەرەتایی', 'دەستپێکی')}
+                </div>
+              </div>
+
+              <div className="luxury-card rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{tr('خەو و جیم', 'خەو و جیم')}</span>
+                  <Moon className="w-3.5 h-3.5 text-fuchsia-300" aria-hidden="true" />
+                </div>
+                <div className="text-xl font-extrabold text-fuchsia-200">
+                  {todayLog.sleepHours || 0} <span className="text-xs text-slate-400">{tr('کاتژمێر', 'دەمژمێر')}</span>
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  {tr('ڕاهێنانی ئەمڕۆ:', 'ڕاهێنانا ئەڤرۆ:')} {todayLog.workoutsCount || 0}
+                </div>
+              </div>
+            </section>
+
+            {/* Before & After Card (150kg -> 60kg) + Weekly Weight Trend + Daily Lesson */}
+            <section className="grid lg:grid-cols-2 gap-6 items-stretch">
+              <BeforeAfterMascotCard vipOutfit={isVipEffective} />
+
+              <div className="luxury-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Flame className="w-5 h-5 text-lime-400" aria-hidden="true" />
+                      {tr('ڕەوتی کێشی تۆمارکراو و وانەی ڕۆژانە', 'ڕەوتا سەنگێ تۆمارکری و وانەیا ڕۆژانە')}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {tr('تەنها داتای ڕاستەقینەی تۆمارکراوی کێشەکانت لێرە دەردەکەوێت', 'بتنێ داتایێن ڕاستەقینە یێن تۆمارکری یێن سەنگێ تە ل ڤێرێ دەردکەڤن')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('analytics')}
+                    className="text-xs font-bold text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
+                  >
+                    {tr('شیکاریی زیاتر', 'شیکاریا زێدەتر')}
+                  </button>
+                </div>
+
+                {/* Real Logged Weight Trend SVG (zero fabricated data) */}
+                {(() => {
+                  const weightPoints = [...recentLogs]
+                    .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+                    .filter((l) => (l.weightKg || 0) >= 20)
+                    .slice(-7);
+                  if (weightPoints.length === 0) {
+                    return (
+                      <div className="h-28 rounded-xl bg-slate-900/70 border border-white/10 flex items-center justify-center text-center text-xs text-slate-400 px-4">
+                        {tr(
+                          'هێشتا هیچ کێشێکت تۆمار نەکردووە — لە پلاندانەری ڕۆژانەدا کێشت تۆمار بکە تا هێڵکاریی ڕاستەقینە دەربکەوێت.',
+                          'هێشتا تە چ سەنگ تۆمار نەکریە — د پلاندانەرێ ڕۆژانە دا سەنگێ خۆ تۆمار بکە دا گرافێ ڕاستەقینە دەربکەڤیت.'
+                        )}
+                      </div>
+                    );
+                  }
+                  const minW = Math.min(...weightPoints.map((w) => w.weightKg || 0));
+                  const maxW = Math.max(...weightPoints.map((w) => w.weightKg || 0));
+                  const rW = Math.max(0.5, maxW - minW);
+                  const pts = weightPoints.map((w, idx) => ({
+                    x: weightPoints.length === 1 ? 180 : 25 + (idx * 310) / Math.max(1, weightPoints.length - 1),
+                    y: weightPoints.length === 1 ? 55 : 80 - (((w.weightKg || 0) - minW) / rW) * 55,
+                    val: w.weightKg || 0,
+                  }));
+                  const dPath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+                  return (
+                    <svg viewBox="0 0 360 110" className="w-full h-28">
+                      {pts.length > 1 && (
+                        <path d={dPath} fill="none" stroke="#A3E635" strokeWidth="3" strokeLinecap="round" />
+                      )}
+                      {pts.map((p, idx) => (
+                        <g key={idx}>
+                          <circle cx={p.x} cy={p.y} r="4.5" fill="#22D3EE" />
+                          <text x={p.x} y={p.y - 10} textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono, monospace">
+                            {p.val}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                  );
+                })()}
+
+                <div className="rounded-xl bg-slate-900/90 border border-white/10 p-4 space-y-1.5">
+                  <div className="text-xs font-bold text-cyan-300">{tr('وانەی ١ خولەکیی ئەمڕۆ:', 'وانەیا ١ خۆلەکی یا ئەڤرۆ:')}</div>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    {DAILY_LESSONS[dialect][new Date().getDate() % DAILY_LESSONS[dialect].length]}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'planner' && (
+          <DailyPlannerView
+            profile={profile}
+            todayLog={todayLog}
+            onUpdateLog={handleUpdateTodayLog}
+            onSaveProfilePatch={handleUpdateProfileField}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsStudioView
+            profile={profile}
+            todayLog={todayLog}
+            recentLogs={recentLogs}
+            loggedMealsToday={loggedMealsToday}
+            onNavigateTab={setActiveTab}
+            onOpenPrintReport={() => setPrintPreviewOpen(true)}
+          />
+        )}
+
+        {activeTab === 'pro_tools' && (
+          <ProLogicStudioView
+            profile={profile}
+            todayLog={todayLog}
+            isVipEffective={isVipEffective}
+            appearance={appearance}
+            onToggleAppearance={(mode) => {
+              setAppearance(mode);
+              try {
+                localStorage.setItem('zindoofit_appearance', mode);
+              } catch {
+                // ignore storage errors
+              }
+            }}
+            scaleFreeMode={scaleFreeMode}
+            onToggleScaleFree={() => setScaleFreeMode((v) => !v)}
+            dialect={dialect}
+            onChangeDialect={(d) => {
+              setDialect(d);
+              handleUpdateProfileField({ dialect: d });
+            }}
+            onUpdateLog={handleUpdateTodayLog}
+            onNavigateTab={setActiveTab}
+            onPrintReport={() => setPrintPreviewOpen(true)}
+          />
+        )}
+
+        {activeTab === 'ai' && (
+          <AiAssistantView
+            dialect={dialect}
+            profile={profile}
+            freeChatsUsed={freeChatsUsed}
+            isVip={isVipEffective}
+            onConsumeFreeChat={handleConsumeFreeChat}
+            onSaveAiPlan={handleSaveAiPlan}
+            onGoVip={() => setActiveTab('vip')}
+          />
+        )}
+
+        {activeTab === 'foods' && (
+          <FoodDatabaseView
+            dialect={dialect}
+            ramadanMode={ramadanMode}
+            onToggleRamadan={() => {
+              const next = !ramadanMode;
+              setLocalRamadanMode(next);
+              handleUpdateProfileField({ ramadanMode: next });
+            }}
+            onLogMeal={handleLogMeal}
+            loggedMealsToday={loggedMealsToday}
+          />
+        )}
+
+        {activeTab === 'fasting_gym' && (
+          <FastingGymBioView
+            dialect={dialect}
+            profile={profile}
+            todayLog={todayLog}
+            onUpdateLog={handleUpdateTodayLog}
+            onPrintReport={() => setPrintPreviewOpen(true)}
+          />
+        )}
+
+        {activeTab === 'features_100' && (
+          <All100FeaturesHub
+            onNavigateTab={setActiveTab}
+            onVoiceLogMeal={(spoken) => {
+              handleLogMeal({
+                nameKu: spoken,
+                calories: 320,
+                protein: 22,
+                fat: 20,
+                netCarbs: 6,
+                mealType: 'lunch',
+                dateKey: TODAY_KEY(),
+                isKeto: true,
+              });
+            }}
+          />
+        )}
+
+        {activeTab === 'community' && (
+          <CommunityGamificationView
+            profile={profile}
+            posts={communityPosts}
+            leaderboard={leaderboard}
+            onCreatePost={handleCreatePost}
+            onLikePost={handleLikePost}
+            onSignIn={handleGoogleSignIn}
+            onInspectMember={setInspectedMember}
+          />
+        )}
+
+        {activeTab === 'vip' && (
+          <VipLuxuryHubView
+            profile={profile}
+            todayLog={todayLog}
+            isVipEffective={isVipEffective}
+            trialDaysLeft={trialDaysLeft}
+            trialUsed={trialUsed}
+            activeTheme={activeTheme}
+            onChangeTheme={handleChangeTheme}
+            onStartFreeTrial={handleStartFreeTrial}
+            onUpdateLog={handleUpdateTodayLog}
+            onNavigateTab={setActiveTab}
+            myRequests={myPayments}
+            onSubmitPayment={handleSubmitPayment}
+            onSignIn={handleGoogleSignIn}
+            onPrintReport={() => setPrintPreviewOpen(true)}
+          />
+        )}
+
+        {activeTab === 'admin' && isAdmin && (
+          <AdminPanelView adminEmail={user?.email || ADMIN_EMAIL} />
+        )}
+      </main>
+
+      {/* Mobile Compact Bottom Navigation (<= 15% viewport height cap) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#070A0F]/95 border-t border-white/10 px-2 py-1.5 flex items-center justify-around no-print">
+        {[
+          { id: 'dashboard', label: labels.navDashboard, icon: LayoutDashboard },
+          { id: 'ai', label: tr('یارمەتیدەر', 'هاریکار'), icon: Sparkles },
+          { id: 'foods', label: tr('خواردن', 'خوارن'), icon: Utensils },
+          { id: 'fasting_gym', label: tr('جیم', 'جیم'), icon: Timer },
+          { id: 'features_100', label: '١٠٠', icon: Zap },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id as NavTab)}
+              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold ${
+                active ? 'text-lime-400' : 'text-slate-400'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Upright Bounded Interactive Play & Helper Mascot Companion */}
+      <MascotCompanion
+        style={mascotStyle}
+        pokesCount={mascotPokes}
+        vipOutfit={isVipEffective}
+        todayLog={todayLog}
+        onQuickWater={() => handleUpdateTodayLog({ waterMl: (todayLog.waterMl || 0) + 250 })}
+        onQuickWorkout={() =>
+          handleUpdateTodayLog({
+            workoutsCount: (todayLog.workoutsCount || 0) + 1,
+            calories: todayLog.calories || 0,
+          })
+        }
+        onNavigateTab={setActiveTab}
+        onStyleChange={(nextStyle) => {
+          setLocalMascotStyle(nextStyle);
+          handleUpdateProfileField({ mascotStyle: nextStyle });
+        }}
+        onPoke={() => {
+          const nextPokes = mascotPokes + 1;
+          setLocalMascotPokes(nextPokes);
+          handleUpdateProfileField({ mascotPokes: nextPokes });
+        }}
+      />
+
+      {/* Profile Editor, Member Public Inspector & VIP Activation Celebration */}
+      <ProfileSettingsModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={profile}
+        googlePhotoUrl={user?.photoURL}
+        isVipEffective={isVipEffective}
+        onSaveProfile={handleSaveProfileDetails}
+      />
+
+      <MemberPublicProfileModal
+        member={inspectedMember}
+        currentUid={user?.uid}
+        onClose={() => setInspectedMember(null)}
+      />
+
+      <VipCelebrationModal
+        open={celebrationOpen}
+        displayName={profile?.displayName || user?.displayName || tr('پاڵەوان', 'قەهرەمان')}
+        isTrial={celebrationIsTrial}
+        planNameKu={PLAN_LABELS_BY_DIALECT[dialect][profile?.vipPlan || ''] || tr('ئەندامێتیی VIP', 'ئەندامبوونا VIP')}
+        onAccept={() => {
+          setCelebrationOpen(false);
+          setCssMorphWave(true);
+          window.setTimeout(() => setCssMorphWave(false), 1500);
+        }}
+      />
+
+      {/* Real-Time Notifications Drawer */}
+      <NotificationsDrawer
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notifications={notifications}
+        readIds={readNotifIds}
+        onMarkRead={handleMarkNotifRead}
+        onMarkAllRead={handleMarkAllNotifsRead}
+        connectionStatus={translatedConnection}
+      />
+
+      {/* Official Printable Progress Report (Top: زیندفیت + Logo, Bottom: زیندۆفیت) */}
+      <PrintableProgressReport
+        profile={profile}
+        todayLog={todayLog}
+        recentLogs={recentLogs}
+        loggedMealsToday={loggedMealsToday}
+        isVipEffective={isVipEffective}
+        previewOpen={printPreviewOpen}
+        onClosePreview={() => setPrintPreviewOpen(false)}
+        onTriggerPrint={() => window.print()}
+      />
+
+      {/* Quiet Footer */}
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-4 text-center text-xs text-slate-500 border-t border-white/5 no-print">
+        {tr(
+          'زیندفیت — ژیریی لەشجوانی و کیتۆ · پەرەپێدراوە لە هەولێر لەلایەن عبدالباری (a.b.k.9)',
+          'زیندفیت — ژیریا لەشجوانی و کیتۆ · پەرەپێدای ل هەولێرێ ژ لایێ عبدالباری (a.b.k.9)'
+        )}
+      </footer>
+    </div>
+    </DialectProvider>
+  );
+}
