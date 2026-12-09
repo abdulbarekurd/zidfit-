@@ -64,6 +64,7 @@ interface VipLuxuryHubViewProps {
     paymentMethod: PaymentMethodId;
     transactionRef: string;
     note: string;
+    receiptImageData?: string;
   }) => Promise<void>;
   onSignIn: () => void;
   onPrintReport?: () => void;
@@ -435,7 +436,6 @@ export const VipLuxuryHubView: React.FC<VipLuxuryHubViewProps> = ({
                 {(
                   [
                     { id: 'cyber', label: tr('ئەلماسی نیۆن (سەوز و شین)', 'ئەلماسێ نیۆن (کەسک و شین)'), dot: 'bg-lime-400' },
-                    { id: 'gold', label: tr('زێڕین و ڕەش (Luxury Gold)', 'زێڕین و ڕەش (Luxury Gold)'), dot: 'bg-amber-400' },
                     { id: 'amethyst', label: tr('شەوی ئەرخەوانی (Royal)', 'شەڤا ئەرخەوانی (Royal)'), dot: 'bg-purple-400' },
                     { id: 'crimson', label: tr('ئاگری ئیمپراتۆری (Ember)', 'ئاگرێ ئیمپراتۆری (Ember)'), dot: 'bg-rose-400' },
                   ] as const
@@ -454,6 +454,10 @@ export const VipLuxuryHubView: React.FC<VipLuxuryHubViewProps> = ({
                     {tItem.label}
                   </button>
                 ))}
+                <span className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-slate-950 border border-amber-400/35 text-amber-300/80">
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tr('زێڕین و ڕەش (تەنها لە کاتی کڕینی پڕۆ)', 'زێڕین و ڕەش (بتنێ دەمێ کڕینا پرۆ)')}
+                </span>
               </div>
             </div>
           )}
@@ -578,8 +582,8 @@ export const VipLuxuryHubView: React.FC<VipLuxuryHubViewProps> = ({
               <div className="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-5 space-y-4">
                 <p className="text-sm text-amber-100 leading-relaxed">
                   {tr(
-                    'ئەم پانێڵە تایبەتە بە ئەندامانی VIP. دەتوانیت ئێستا ٧ ڕۆژ تاقیکردنەوەی خۆڕایی چالاک بکەیت یان بە یەکێک لە ٧ ڕێگە کوردستانییەکە VIP بکڕیت.',
-                    'ئەڤ پانێلە تایبەتە ب ئەندامێن VIP. تو دشێی نوکە ٧ ڕۆژێن جەرباندنا بێ بەرامبەر چالاک بکەی یان ب ئێک ژ ٧ ڕێکێن کوردستانی VIP بکڕی.'
+                    'ئەم پانێڵە تایبەتە بە ئەندامانی VIP. دەتوانیت ئێستا ٧ ڕۆژ تاقیکردنەوەی خۆڕایی چالاک بکەیت یان لە ڕێگەی FIB بۆ ژمارەی 07517674074 VIP بکڕیت (بەمزوانە هەموو ڕێگاکانی پارەدان لە زیندفیت بەردەست دەبێت).',
+                    'ئەڤ پانێلە تایبەتە ب ئەندامێن VIP. تو دشێی نوکە ٧ ڕۆژێن جەرباندنا بێ بەرامبەر چالاک بکەی یان ب ڕێیا FIB بۆ ژمارە 07517674074 VIP بکڕی (ب نێزیکی هەمی ڕێکێن پارەدانێ د زیندفیت دا دێ بەردەست بن).'
                   )}
                 </p>
                 <div className="flex flex-wrap gap-3">
@@ -602,7 +606,7 @@ export const VipLuxuryHubView: React.FC<VipLuxuryHubViewProps> = ({
                     }}
                     className="px-5 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs"
                   >
-                    {tr('چوون بۆ پارەدان (٧ ڕێگە)', 'چوون بۆ پارەدانێ (٧ ڕێک)')}
+                    {tr('چوون بۆ پارەدان (FIB: 07517674074)', 'چوون بۆ پارەدانێ (FIB: 07517674074)')}
                   </button>
                 </div>
               </div>

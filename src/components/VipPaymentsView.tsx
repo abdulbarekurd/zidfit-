@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Clock, Copy, CreditCard, Crown, ExternalLink, Lock, Send } from 'lucide-react';
+import { Check, Clock, Copy, CreditCard, Crown, ExternalLink, ImagePlus, Lock, Send, Trash2 } from 'lucide-react';
 import { PaymentMethodId, PaymentRequest, UserProfile, VipPlanId } from '../types/zindoofit';
 import { useTr } from '../context/DialectContext';
 
@@ -15,8 +15,55 @@ interface VipPaymentsViewProps {
     paymentMethod: PaymentMethodId;
     transactionRef: string;
     note: string;
+    receiptImageData?: string;
   }) => Promise<void>;
   onSignIn: () => void;
+}
+
+async function compressReceiptImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode_failed'));
+      img.onload = () => {
+        const maxDim = 760;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('canvas_failed'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        let quality = 0.72;
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (dataUrl.length > 180000 && quality > 0.25) {
+          quality -= 0.12;
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (dataUrl.length > 205000) {
+          reject(new Error('too_large'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 const VIP_PLANS: Array<{
@@ -74,14 +121,15 @@ const PAYMENT_METHODS: Array<{
   nameKu: string;
   accountInfo: string;
   hintKu: string;
+  enabled: boolean;
 }> = [
-  { id: 'fastpay', nameKu: 'FastPay (فاستپەی)', accountInfo: '0750 000 0000', hintKu: 'گواستنەوەی خێرا بۆ ژمارەی فاستپەی' },
-  { id: 'fib', nameKu: 'FIB (بانکی یەکەمی عێراق)', accountInfo: 'FIB: 0750 000 0000 / IBAN-IQ-FIB', hintKu: 'گواستنەوەی ناوخۆیی لە ئەپی FIB' },
-  { id: 'zaincash', nameKu: 'ZainCash (زەین کاش)', accountInfo: '0780 000 0000', hintKu: 'ناردنی ڕاستەوخۆ لە ڕێگەی زەین کاش' },
-  { id: 'asiahawala', nameKu: 'AsiaHawala (ئاسیا حەواڵە)', accountInfo: '0770 000 0000', hintKu: 'گواستنەوە بۆ جزدانی ئاسیا حەواڵە' },
-  { id: 'bank_transfer', nameKu: 'حەواڵەی بانکی', accountInfo: 'IBAN: IQ94ZIND000041928371', hintKu: 'حەواڵەی بانکی ناوخۆیی و نێودەوڵەتی' },
-  { id: 'card', nameKu: 'کارت (Visa / Mastercard)', accountInfo: '4111-XXXX-XXXX-ZINDFIT', hintKu: 'پارەدان بە کارتی بانکی' },
-  { id: 'digital_link', nameKu: 'لینکی دیجیتاڵی', accountInfo: 'https://pay.zindfit.krd/vip', hintKu: 'پارەدان لە ڕێگەی لینکی پارەدانی خێرا' },
+  { id: 'fib', nameKu: 'FIB (بانکی یەکەمی عێراق)', accountInfo: '07517674074', hintKu: 'گواستنەوەی ڕاستەوخۆ لە ئەپی FIB بۆ 07517674074', enabled: true },
+  { id: 'fastpay', nameKu: 'FastPay (فاستپەی)', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
+  { id: 'zaincash', nameKu: 'ZainCash (زەین کاش)', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
+  { id: 'asiahawala', nameKu: 'AsiaHawala (ئاسیا حەواڵە)', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
+  { id: 'bank_transfer', nameKu: 'حەواڵەی بانکی', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
+  { id: 'card', nameKu: 'کارت (Visa / Mastercard)', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
+  { id: 'digital_link', nameKu: 'لینکی دیجیتاڵی', accountInfo: 'بەمزوانە', hintKu: 'بەمزوانە بەردەست دەبێت', enabled: false },
 ];
 
 export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
@@ -95,15 +143,17 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
 }) => {
   const { tr } = useTr();
   const [selectedPlan, setSelectedPlan] = useState<VipPlanId>('quarterly_pro');
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodId>('fastpay');
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodId>('fib');
   const [transactionRef, setTransactionRef] = useState('');
   const [note, setNote] = useState('');
+  const [receiptImageData, setReceiptImageData] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
 
   const activePlan = VIP_PLANS.find((p) => p.id === selectedPlan) || VIP_PLANS[1];
-  const activeMethod = PAYMENT_METHODS.find((m) => m.id === selectedMethod) || PAYMENT_METHODS[0];
+  const activeMethod = PAYMENT_METHODS.find((m) => m.id === selectedMethod && m.enabled) || PAYMENT_METHODS[0];
 
   const paidDaysRemaining =
     profile?.vipStatus === 'active' && profile.vipExpiresAtMs && profile.vipExpiresAtMs > Date.now()
@@ -112,11 +162,49 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
 
   const handleCopy = async (key: string, value: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error('clipboard_unavailable');
+      }
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      setCopiedKey(null);
+      try {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+        setCopiedKey(key);
+        window.setTimeout(() => setCopiedKey(null), 2000);
+      } catch {
+        setCopiedKey(null);
+      }
+    }
+  };
+
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setUploadError(null);
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setUploadError(tr('تکایە تەنها فایلی وێنە هەڵبژێرە.', 'هیڤیە بتنێ فایلێ وێنەی هەلبژێرە.'));
+      return;
+    }
+    try {
+      const compressed = await compressReceiptImage(file);
+      setReceiptImageData(compressed);
+    } catch {
+      setUploadError(
+        tr(
+          'نەتوانرا وێنەکە پەسەند بکرێت، تکایە وێنەیەکی تر (سکرینشۆت) هەڵبژێرە.',
+          'نەشیا وێنە بهێتە پەسەندکرن، هیڤیە وێنەیەکێ دی (سکرینشۆت) هەلبژێرە.'
+        )
+      );
     }
   };
 
@@ -133,16 +221,18 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
       await onSubmitPayment({
         planId: activePlan.id,
         amountIqd: activePlan.priceIqd,
-        paymentMethod: activeMethod.id,
+        paymentMethod: 'fib',
         transactionRef: transactionRef.trim(),
         note: note.trim(),
+        receiptImageData: receiptImageData || undefined,
       });
       setTransactionRef('');
       setNote('');
+      setReceiptImageData('');
       setSubmitMessage(
         tr(
-          'داواکاریی پشتڕاستکردنەوەی پارەدان بە سەرکەوتوویی نێردرا و دوای پشکنینی ئەدمین چالاک دەبێت.',
-          'داخوازیناما پشتڕاستکرنا پارەدانێ ب سەرکەفتی هاتە هنارتن و پشتی پشکنینا ئەدمینی دێ چالاک بیت.'
+          'داواکاریی پشتڕاستکردنەوەی پارەدان و وێنەی پسوولە بە سەرکەوتوویی نێردران و دوای پشکنینی ئەدمین چالاک دەبێت.',
+          'داخوازیناما پشتڕاستکرنا پارەدانێ و وێنێ وەسلێ ب سەرکەفتی هاتنە هنارتن و پشتی پشکنینا ئەدمینی دێ چالاک بیت.'
         )
       );
     } finally {
@@ -152,8 +242,8 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
 
   const whatsappReceiptText = encodeURIComponent(
     tr(
-      `سڵاو، پارەدانم بۆ زیندفیت VIP ئەنجامدا.\nئیمێڵ: ${profile?.email || '-'}\nناسنامەی بەکارهێنەر: ${profile?.uid || '-'}\nپاکێج: ${activePlan.titleKu}\nڕێگەی پارەدان: ${activeMethod.nameKu}\nژمارەی پڕۆسە: ${transactionRef || 'هاوپێچ دەکرێت'}`,
-      `سلاڤ، من پارەدانا خۆ بۆ زیندفیت VIP ئەنجام دا.\nئیمێل: ${profile?.email || '-'}\nناسنامەیا بکارهێنەری: ${profile?.uid || '-'}\nپاکێج: ${tr(activePlan.titleKu)}\nڕێکا پارەدانێ: ${tr(activeMethod.nameKu)}\nژمارا پرۆسێ: ${transactionRef || 'دێ هێتە هاوپێچکرن'}`
+      `سڵاو، پارەدانم بۆ زیندفیت VIP ئەنجامدا.\nئیمێڵ: ${profile?.email || '-'}\nپاکێج: ${activePlan.titleKu}\nڕێگەی پارەدان: ${activeMethod.nameKu}\nژمارەی پڕۆسە: ${transactionRef || 'هاوپێچ دەکرێت'}`,
+      `سلاڤ، من پارەدانا خۆ بۆ زیندفیت VIP ئەنجام دا.\nئیمێل: ${profile?.email || '-'}\nپاکێج: ${tr(activePlan.titleKu)}\nڕێکا پارەدانێ: ${tr(activeMethod.nameKu)}\nژمارا پرۆسێ: ${transactionRef || 'دێ هێتە هاوپێچکرن'}`
     )
   );
 
@@ -163,12 +253,12 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
         <div>
           <h2 className="text-2xl font-bold text-white flex items-center gap-2">
             <Crown className="w-6 h-6 text-amber-400" aria-hidden="true" />
-            {tr('پاکێجەکانی ئەندامێتی VIP و ٧ ڕێگەی پارەدان', 'پاکێجێن ئەندامبوونا VIP و ٧ ڕێکێن پارەدانێ')}
+            {tr('پاکێجەکانی ئەندامێتی VIP و پارەدان بە FIB', 'پاکێجێن ئەندامبوونا VIP و پارەدان ب FIB')}
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             {tr(
-              'ئاسانترین چالاککردن لە کوردستان و عێراق — یەکجار پارە بدە و دوای پەسەندکردن ڕاستەوخۆ ڕووکاری زێڕین و ڕەش بۆت دەکرێتەوە.',
-              'ئاسانترین چالاککرن ل کوردستانێ و عێراقێ — ئێک جار پارە بدە و پشتی پەسەندکرنێ ڕاستەوخۆ ڕووکارێ زێڕین و ڕەش بۆ تە دهێتە ڤەکرن.'
+              'پارەدانی ئێستا تەنها لە ڕێگەی FIB بۆ ژمارەی 07517674074 چالاکە — دوای پەسەندکردن ڕاستەوخۆ تەواوی ئەپ دەبێتە زێڕین و ڕەش.',
+              'پارەدانا نوکە بتنێ ب ڕێیا FIB بۆ ژمارە 07517674074 چالاکە — پشتی پەسەندکرنێ ڕاستەوخۆ هەمی ئەپ دبیتە زێڕین و ڕەش.'
             )}
           </p>
         </div>
@@ -283,24 +373,49 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
         <div className="glass-panel rounded-2xl p-6 space-y-4">
           <h3 className="text-lg font-bold text-white flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-cyan-400" aria-hidden="true" />
-            {tr('هەڵبژاردنی یەکێک لە ٧ ڕێگەی پارەدان', 'هەلبژارتنا ئێک ژ ٧ ڕێکێن پارەدانێ')}
+            {tr('ڕێگەی پارەدان (ئێستا تەنها FIB چالاکە)', 'ڕێکا پارەدانێ (نوکە بتنێ FIB چالاکە)')}
           </h3>
+
+          <div className="rounded-xl bg-amber-400/10 border border-amber-400/40 p-3 text-xs font-bold text-amber-200 leading-relaxed flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+            <span>
+              {tr(
+                'بەمزوانە هەموو ڕێگاکانی پارەدان لە زیندفیت بەردەست دەبێت',
+                'ب نێزیکی هەمی ڕێکێن پارەدانێ د زیندفیت دا دێ بەردەست بن'
+              )}
+            </span>
+          </div>
 
           <div className="grid sm:grid-cols-2 gap-2.5">
             {PAYMENT_METHODS.map((m) => {
-              const active = selectedMethod === m.id;
+              const active = m.enabled && selectedMethod === m.id;
               return (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setSelectedMethod(m.id)}
+                  disabled={!m.enabled}
+                  onClick={() => {
+                    if (m.enabled) setSelectedMethod(m.id);
+                  }}
                   className={`p-3 rounded-xl border text-right transition-colors ${
-                    active
+                    !m.enabled
+                      ? 'bg-slate-950/60 border-white/5 text-slate-500 opacity-60 cursor-not-allowed'
+                      : active
                       ? 'bg-cyan-400/15 border-cyan-400 text-white'
                       : 'bg-slate-900/80 border-white/10 text-slate-300 hover:border-white/25'
                   }`}
                 >
-                  <div className="text-xs font-bold">{tr(m.nameKu)}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">{tr(m.nameKu)}</span>
+                    {m.enabled ? (
+                      <span className="text-[10px] font-extrabold text-lime-400">{tr('✓ چالاکە', '✓ چالاکە')}</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300/80">
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                        {tr('بەمزوانە', 'ب نێزیکی')}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">{tr(m.hintKu)}</div>
                 </button>
               );
@@ -326,27 +441,6 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
                 {copiedKey === 'method' ? tr('کۆپی کرا', 'هاتە کۆپیکرن') : tr('کۆپیکردن', 'کۆپیکرن')}
               </button>
             </div>
-
-            {profile && (
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs text-slate-400">
-                    {tr('ناسنامەی بەکارهێنەرەکەت (User ID):', 'ناسنامەیا بکارهێنەرێ تە (User ID):')}
-                  </div>
-                  <div className="text-xs font-mono-num text-slate-200 truncate" dir="ltr">
-                    {profile.uid}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('uid', profile.uid)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 flex items-center gap-1 whitespace-nowrap"
-                >
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  {copiedKey === 'uid' ? tr('کۆپی کرا', 'هاتە کۆپیکرن') : tr('کۆپی ID', 'کۆپی ID')}
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -379,7 +473,7 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
 
           <div>
             <label className="text-xs text-slate-300 block mb-1">
-              {tr('تێبینی یان لینکی وێنەی پسوولە (ئارەزوومەندانە)', 'تێبینی یان لینکێ وێنێ وەسلێ (ئارەزوومەندانە)')}
+              {tr('تێبینی (ئارەزوومەندانە)', 'تێبینی (ئارەزوومەندانە)')}
             </label>
             <textarea
               rows={2}
@@ -388,6 +482,56 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
               placeholder={tr('زانیاریی زیاتر ئەگەر هەبێت...', 'پێزانینێن زێدەتر ئەگەر هەبن...')}
               className="w-full rounded-xl bg-slate-900 border border-white/10 px-3.5 py-2.5 text-sm text-white"
             />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs text-slate-300 block">
+              {tr('ئەپڵۆدکردنی وێنەی پسوولە / سکرینشۆتی FIB', 'ئەپلۆدکرنا وێنێ وەسلێ / سکرینشۆتا FIB')}
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-slate-900 border border-cyan-400/40 hover:border-cyan-300 text-xs font-bold text-cyan-200 inline-flex items-center gap-2 transition-colors">
+                <ImagePlus className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                <span>
+                  {receiptImageData
+                    ? tr('گۆڕینی وێنەی پسوولە', 'گوهۆڕینا وێنێ وەسلێ')
+                    : tr('هەڵبژاردن و ئەپڵۆدکردنی وێنە', 'هەلبژارتن و ئەپلۆدکرنا وێنەی')}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/*"
+                  onChange={handleReceiptUpload}
+                  className="sr-only"
+                />
+              </label>
+              {receiptImageData && (
+                <button
+                  type="button"
+                  onClick={() => setReceiptImageData('')}
+                  className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/35 text-xs font-bold text-rose-300 inline-flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tr('لابردن', 'لادان')}
+                </button>
+              )}
+            </div>
+            {uploadError && (
+              <p className="text-xs text-rose-300 font-semibold">{uploadError}</p>
+            )}
+            {receiptImageData && (
+              <div className="rounded-xl bg-slate-950 border border-lime-400/35 p-2.5 flex items-center gap-3">
+                <img
+                  src={receiptImageData}
+                  alt={tr('وێنەی پسوولەی پارەدان', 'وێنێ وەسلا پارەدانێ')}
+                  className="w-20 h-20 rounded-lg object-cover border border-white/15 shrink-0"
+                />
+                <div className="text-xs text-lime-300 font-semibold">
+                  {tr(
+                    'وێنەی پسوولە ئامادەیە و لەگەڵ داواکارییەکەت دەگاتە دەستی ئەدمین.',
+                    'وێنێ وەسلێ بەرهەڤە و دگەل داخوازیناما تە دگەهیتە دەستێ ئەدمینی.'
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {submitMessage && (
@@ -416,7 +560,7 @@ export const VipPaymentsView: React.FC<VipPaymentsViewProps> = ({
               {tr('ناردنی ڕاستەوخۆی پسوولە:', 'هنارتنا ڕاستەوخۆ یا وەسلێ:')}
             </span>
             <a
-              href={`https://wa.me/9647500000000?text=${whatsappReceiptText}`}
+              href={`https://wa.me/9647517674074?text=${whatsappReceiptText}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold"

@@ -66,6 +66,7 @@ export interface UserProfile {
   ramadanMode: boolean;
   customTheme?: LuxuryTheme;
   trialStartedAt?: unknown;
+  trialRevoked?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -122,6 +123,7 @@ export interface PaymentRequest {
   paymentMethod: PaymentMethodId;
   transactionRef: string;
   note?: string;
+  receiptImageData?: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt?: unknown;
   updatedAt?: unknown;

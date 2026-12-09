@@ -30,6 +30,7 @@ import { APP_MEDIA } from '../assets/media';
 import { useTr } from '../context/DialectContext';
 import { AnimatedImage } from './AnimatedImage';
 import { PandaHeroRig } from './PandaHeroRig';
+import { ThreeDPreLoginHero } from './ThreeDPreLoginHero';
 
 interface GoogleLoginGateProps {
   onSignIn: () => void;
@@ -133,7 +134,7 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -bottom-32 right-1/3 w-[560px] h-[360px] rounded-full bg-amber-400/12 blur-3xl ambient-glow"
+        className="pointer-events-none fixed -bottom-32 right-1/3 w-[560px] h-[360px] rounded-full bg-emerald-400/12 blur-3xl ambient-glow"
       />
 
       {/* Royal Top Sticky Navigation Bar */}
@@ -195,7 +196,7 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
               type="button"
               onClick={onSignIn}
               disabled={loadingAuth}
-              className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-lime-400 via-cyan-300 to-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 shadow-lg shadow-lime-400/20"
+              className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-lime-400 via-cyan-300 to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm hover:brightness-105 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 shadow-lg shadow-lime-400/20"
             >
               <Lock className="w-4 h-4" aria-hidden="true" />
               {loadingAuth
@@ -250,8 +251,8 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
                   <div className="text-xl font-extrabold font-mono-num text-cyan-300">١٤٠+</div>
                   <div className="text-xs text-slate-300 font-semibold mt-0.5">{tr('تایبەتمەندیی گشتی و VIP', 'تایبەتمەندیێن گشتی و VIP')}</div>
                 </div>
-                <div className="rounded-2xl bg-slate-950/75 border border-amber-400/25 p-3">
-                  <div className="text-xl font-extrabold font-mono-num text-amber-300">{tr('٧ ڕۆژ', '٧ ڕۆژ')}</div>
+                <div className="rounded-2xl bg-slate-950/75 border border-emerald-400/25 p-3">
+                  <div className="text-xl font-extrabold font-mono-num text-emerald-300">{tr('٧ ڕۆژ', '٧ ڕۆژ')}</div>
                   <div className="text-xs text-slate-300 font-semibold mt-0.5">{tr('خۆڕایی (یەک جار) + VIP', 'بێ بەرامبەر (ئێک جار) + VIP')}</div>
                 </div>
               </div>
@@ -268,7 +269,7 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
                 type="button"
                 onClick={onSignIn}
                 disabled={loadingAuth}
-                className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-lime-400 via-cyan-300 to-amber-300 text-slate-950 font-extrabold text-base shadow-2xl shadow-lime-400/25 hover:brightness-105 active:scale-[0.99] transition-all flex items-center justify-center gap-3 disabled:opacity-60"
+                className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-lime-400 via-cyan-300 to-emerald-400 text-slate-950 font-extrabold text-base shadow-2xl shadow-lime-400/25 hover:brightness-105 active:scale-[0.99] transition-all flex items-center justify-center gap-3 disabled:opacity-60"
               >
                 <Lock className="w-5 h-5" aria-hidden="true" />
                 {loadingAuth
@@ -323,13 +324,84 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
               </div>
             </div>
 
-            <AnimatedImage
-              src={APP_MEDIA.heroZindooFitness}
-              alt={tr('ستۆدیۆی لەشجوانی زیندفیت', 'ستۆدیۆیا لەشجوانیا زیندفیت')}
-              aspectClassName="h-44 rounded-3xl border border-amber-400/30"
-              fallbackTitle="زیندفیت VIP"
-              priority
-            />
+            <ThreeDPreLoginHero />
+          </div>
+        </section>
+
+        {/* ISOLATED GOLD-COATED PRO PREVIEW SHOWCASE (ONLY THIS SECTION IS GOLD PRE-LOGIN) */}
+        <section id="pro-gold-showcase" className="pro-gold-coat royal-shimmer rounded-3xl p-6 sm:p-8 space-y-6">
+          <div className="grid lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-5 space-y-3">
+              <div className="rounded-2xl overflow-hidden border-2 border-amber-400/70 shadow-2xl shadow-amber-500/20 bg-black">
+                <img
+                  src={APP_MEDIA.proVipShowcase}
+                  alt={tr('وێنەی وەشانی شاهانەی زیندفیت پڕۆ', 'وێنێ وەشانا شاهانە یا زیندفیت پرۆ')}
+                  className="w-full h-56 sm:h-64 object-cover"
+                />
+              </div>
+              <div className="rounded-2xl bg-black/80 border border-amber-400/40 p-3.5 flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {tr('پارەدانی فەرمیی ئێستا: تەنها FIB', 'پارەدانا فەرمی یا نوکە: بتنێ FIB')}
+                </span>
+                <span className="font-mono-num font-extrabold text-amber-200" dir="ltr">07517674074</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
+                  <Crown className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  {tr('وەشانی شاهانەی زیندفیت VIP پڕۆ (Gold & Obsidian)', 'وەشانا شاهانە یا زیندفیت VIP پرۆ (Gold & Obsidian)')}
+                </span>
+                <span className="text-[11px] font-bold text-amber-200/90">
+                  {tr('تەنها لە کاتی کڕینی پڕۆ هەموو ئەپەکە دەبێتە گۆڵد و ڕەش', 'بتنێ دەمێ کڕینا پرۆ هەمی ئەپ دبیتە گۆڵد و ڕەش')}
+                </span>
+              </div>
+
+              <h2 className="text-2xl sm:text-3xl font-extrabold pro-gold-title leading-snug">
+                {tr(
+                  'تایبەتمەندییە شاهانەکانی وەشانی پڕۆ ببینە پێش چوونەژوورەوە',
+                  'تایبەتمەندیێن شاهانە یێن وەشانا پرۆ ببینە بەری چوونا ژوور'
+                )}
+              </h2>
+
+              <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+                {[
+                  tr('ڕووکاری تەواوی گۆڵد و ڕەش (24K Gold CSS) + جلی شاهانەی پاندا', 'ڕووکارێ تەمامێ گۆڵد و ڕەش (24K Gold CSS) + جلکێن شاهانە یێن پاندای'),
+                  tr('چاتی بێسنوور لەگەڵ زیرەکی دەستکرد و خوێندنەوەی قاپی خواردن', 'چاتێ بێ سنۆر دگەل ژیریا دەستکرد و خویندنا سەحنێ خوارنێ'),
+                  tr('تۆماری مێژوویی کیتۆن و شەکری خوێن لەسەر هێڵی کات', 'تۆمارا مێژوویی یا کیتۆن و شەکرێ ل سەر هێلا دەمێ'),
+                  tr('سووڕی ڕاهێنانی Deload / Total Volume و ڕاپۆڕتی چاپکراوی PDF', 'سووڕێ ڕاهێنانا Deload / Total Volume و ڕاپۆرتا چاپکری یا PDF'),
+                  tr('لیستی کڕینی مارکێت بەپێی پلان و پێوانەکانی جەستە (Split View)', 'لیستا کڕینا مارکێتێ ب پلان و پیڤانێن لەشی (Split View)'),
+                  tr('شاردنەوەی داتای پڕۆفایل لە ئەندامان + نیشانەی VIP + کارکردن ئۆفلاین', 'ڤەشارتنا داتایێن پرۆفایلی ژ ئەندامان + نیشانا VIP + کارکرنا ئۆفلاین'),
+                ].map((feat) => (
+                  <div
+                    key={feat}
+                    className="rounded-xl bg-black/75 border border-amber-400/35 px-3 py-2.5 flex items-start gap-2 text-amber-100"
+                  >
+                    <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className="leading-relaxed">{feat}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-amber-200/85">
+                  {tr(
+                    'بەمزوانە هەموو ڕێگاکانی پارەدان لە زیندفیت بەردەست دەبێت · ئێستا لە ڕێگەی FIB چالاک دەکرێت.',
+                    'ب نێزیکی هەمی ڕێکێن پارەدانێ د زیندفیت دا دێ بەردەست بن · نوکە ب ڕێیا FIB دهێتە چالاککرن.'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={loadingAuth}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-400/25 hover:brightness-105 transition-all whitespace-nowrap"
+                >
+                  {tr('چوونەژوورەوە و کڕینی پڕۆ ←', 'چوونا ژوور و کڕینا پرۆ ←')}
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -743,7 +815,7 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
               { icon: Palette, title: tr('٤ ڕووکاری شاهانە'), desc: tr('سایبەری سەوز، زێڕینی شاهانە، ئەڵماسی مۆر و یاقووتی سوور') },
               { icon: Droplets, title: tr('ئاو، کیتۆن و ئەلیکترۆلایت'), desc: tr('ئاگادارکردنەوەی زیرەک بۆ کیتۆسیس و خوێ و مەگنیسیۆم') },
               { icon: Timer, title: tr('تایمەری ڕۆژوو و پشووی جیم'), desc: tr('دۆخی ڕەمەزان، 1RM، و زەنگی دەنگیی نێوان سێتەکان') },
-              { icon: Wallet, title: tr('٧ شێوازی پارەدانی ناوخۆیی'), desc: tr('FastPay، FIB، ZainCash، AsiaHawala، بانک، کارت و لینک') },
+              { icon: Wallet, title: tr('پارەدانی ناوخۆیی FIB'), desc: tr('چالاککردن بە FIB (07517674074) و بەمزوانە هەموو ڕێگاکانی تر') },
               { icon: Sparkles, title: tr('١٠٠ تایبەتمەندیی گشتی'), desc: tr('دۆسیەی تەواوی تەندروستی، بەدەستهێنانی نیشانە و یانەی پاڵەوانان') },
             ].map((card) => {
               const Icon = card.icon;
@@ -806,8 +878,8 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
             </div>
           </div>
 
-          <div className="luxury-card royal-shimmer rounded-3xl p-8 sm:p-10 text-center space-y-5 bg-gradient-to-br from-lime-500/10 via-slate-900/95 to-amber-500/10 border-amber-400/35">
-            <Crown className="w-10 h-10 text-amber-400 mx-auto" aria-hidden="true" />
+          <div className="luxury-card royal-shimmer rounded-3xl p-8 sm:p-10 text-center space-y-5 bg-gradient-to-br from-lime-500/10 via-slate-900/95 to-cyan-500/10 border-lime-400/35">
+            <Sparkles className="w-10 h-10 text-lime-400 mx-auto" aria-hidden="true" />
             <h2 className="text-2xl sm:text-4xl font-extrabold luxury-gradient-text">
               {tr('ئامادەیت بۆ گۆڕانکاریی ڕاستەقینە؟', 'بەرهەڤی بۆ گوهۆرینا ڕاستەقینە؟')}
             </h2>
@@ -821,7 +893,7 @@ export const GoogleLoginGate: React.FC<GoogleLoginGateProps> = ({
               type="button"
               onClick={onSignIn}
               disabled={loadingAuth}
-              className="mx-auto py-4 px-10 rounded-2xl bg-gradient-to-r from-lime-400 via-cyan-300 to-amber-300 text-slate-950 font-extrabold text-base shadow-2xl shadow-lime-400/25 hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-3 disabled:opacity-60"
+              className="mx-auto py-4 px-10 rounded-2xl bg-gradient-to-r from-lime-400 via-cyan-300 to-emerald-400 text-slate-950 font-extrabold text-base shadow-2xl shadow-lime-400/25 hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-3 disabled:opacity-60"
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
               {loadingAuth

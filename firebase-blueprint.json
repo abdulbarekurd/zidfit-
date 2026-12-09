@@ -31,6 +31,7 @@
         "vipCelebrated": { "type": "boolean" },
         "vipExpiryNotifiedForMs": { "type": "integer" },
         "trialExpiredNotified": { "type": "boolean" },
+        "trialRevoked": { "type": "boolean" },
         "hideProfileFromOthers": { "type": "boolean" },
         "role": { "type": "string", "enum": ["user", "admin"], "maxLength": 16 },
         "mascotStyle": { "type": "string", "enum": ["panda", "blob", "tiger"], "maxLength": 16 },
@@ -111,6 +112,7 @@
         "paymentMethod": { "type": "string", "enum": ["fastpay", "fib", "zaincash", "asiahawala", "bank_transfer", "card", "digital_link"], "maxLength": 32 },
         "transactionRef": { "type": "string", "minLength": 2, "maxLength": 120 },
         "note": { "type": "string", "maxLength": 500 },
+        "receiptImageData": { "type": "string", "maxLength": 220000 },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 16 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

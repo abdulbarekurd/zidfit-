@@ -42,8 +42,10 @@ import {
 import {
   ADMIN_EMAIL,
   auth,
+  checkRedirectSignInResult,
   db,
   handleFirestoreError,
+  isAdminEmail,
   logoutUser,
   OperationType,
   signInWithGoogle,
@@ -153,6 +155,32 @@ const DAILY_LESSONS: Record<Dialect, string[]> = {
   ],
 };
 
+const VALID_NAV_TABS: readonly NavTab[] = [
+  'dashboard',
+  'planner',
+  'analytics',
+  'pro_tools',
+  'ai',
+  'foods',
+  'fasting_gym',
+  'features_100',
+  'community',
+  'vip',
+  'admin',
+];
+
+function readTabFromHash(): NavTab {
+  try {
+    const raw = (window.location.hash || '').replace(/^#\/?/, '').trim();
+    if ((VALID_NAV_TABS as readonly string[]).includes(raw)) {
+      return raw as NavTab;
+    }
+  } catch {
+    // ignore hash access errors
+  }
+  return 'dashboard';
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -164,7 +192,18 @@ export default function App() {
       return 'sorani';
     }
   });
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<NavTab>(() => readTabFromHash());
+  const setActiveTab = useCallback((nextTab: NavTab) => {
+    setActiveTabState(nextTab);
+    try {
+      const targetHash = `#/${nextTab}`;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    } catch {
+      // ignore hash write errors in restricted environments
+    }
+  }, []);
   const [todayLog, setTodayLog] = useState<DailyLog>(() => DEFAULT_LOG('guest'));
   const [recentLogs, setRecentLogs] = useState<DailyLog[]>([]);
   const [loggedMealsToday, setLoggedMealsToday] = useState<MealEntry[]>([]);
@@ -193,7 +232,7 @@ export default function App() {
   const [localTheme, setLocalTheme] = useState<LuxuryTheme>(() => {
     try {
       const saved = localStorage.getItem('zindoofit_theme') as LuxuryTheme | null;
-      return saved && ['cyber', 'gold', 'amethyst', 'crimson'].includes(saved) ? saved : 'cyber';
+      return saved && ['cyber', 'amethyst', 'crimson'].includes(saved) ? saved : 'cyber';
     } catch {
       return 'cyber';
     }
@@ -217,9 +256,10 @@ export default function App() {
   const expiryCheckInFlightRef = useRef<boolean>(false);
   const celebratedRef = useRef<boolean>(false);
 
-  const isAdmin = Boolean(user?.email && user.email.toLowerCase() === ADMIN_EMAIL);
-  const trialUsed = Boolean(profile?.trialStartedAt);
+  const isAdmin = isAdminEmail(user?.email);
+  const trialUsed = Boolean(profile?.trialStartedAt || profile?.trialRevoked);
   const trialDaysLeft = useMemo(() => {
+    if (profile?.trialRevoked) return 0;
     const raw = profile?.trialStartedAt as { toMillis?: () => number; seconds?: number } | undefined;
     if (!raw) return 0;
     const startMs =
@@ -231,14 +271,29 @@ export default function App() {
     if (!startMs) return 0;
     const diffDays = (nowMs - startMs) / (1000 * 60 * 60 * 24);
     return diffDays < 7 ? Math.max(1, Math.ceil(7 - diffDays)) : 0;
-  }, [profile?.trialStartedAt, nowMs]);
+  }, [profile?.trialStartedAt, profile?.trialRevoked, nowMs]);
 
   const isPaidVipActive = Boolean(
     profile?.vipStatus === 'active' && (!profile.vipExpiresAtMs || profile.vipExpiresAtMs > nowMs)
   );
   const isVipEffective = isAdmin || isPaidVipActive || trialDaysLeft > 0;
-  const activeTheme: LuxuryTheme = isVipEffective ? 'gold' : profile?.customTheme || localTheme;
+  const nonVipTheme: LuxuryTheme =
+    profile?.customTheme && profile.customTheme !== 'gold'
+      ? profile.customTheme
+      : localTheme !== 'gold'
+      ? localTheme
+      : 'cyber';
+  const activeTheme: LuxuryTheme = isVipEffective ? 'gold' : nonVipTheme;
   const freeChatsUsed = profile ? profile.freeAiChatsUsed : localFreeChats;
+
+  // Sync hash-based navigation (back/forward inside standalone WebView/APK)
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveTabState(readTabFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Periodic clock tick for real-time trial & VIP expiration detection
   useEffect(() => {
@@ -282,9 +337,10 @@ export default function App() {
     [dialect]
   );
 
-  // Startup Firestore connection check
+  // Startup Firestore connection check & Android WebView redirect auth completion
   useEffect(() => {
     testConnection().then(setConnectionStatus);
+    checkRedirectSignInResult().catch(() => undefined);
   }, []);
 
   // Auth Readiness Gate & Profile bootstrap
@@ -339,7 +395,7 @@ export default function App() {
           };
           await setDoc(userRef, initialProfile);
           setProfile(initialProfile);
-          const initAdmin = Boolean(firebaseUser.email && firebaseUser.email.toLowerCase() === ADMIN_EMAIL);
+          const initAdmin = isAdminEmail(firebaseUser.email);
           await syncPublicLeaderboard(initialProfile, initAdmin);
         } else {
           const data = snap.data() as UserProfile;
@@ -351,11 +407,21 @@ export default function App() {
           } catch {
             // ignore storage error
           }
-          const existingAdmin = Boolean(firebaseUser.email && firebaseUser.email.toLowerCase() === ADMIN_EMAIL);
+          const existingAdmin = isAdminEmail(firebaseUser.email);
           const existingPaidVip = Boolean(
             data.vipStatus === 'active' && (!data.vipExpiresAtMs || data.vipExpiresAtMs > Date.now())
           );
-          await syncPublicLeaderboard(data, existingAdmin || existingPaidVip);
+          const rawTrial = data.trialStartedAt as { toMillis?: () => number; seconds?: number } | undefined;
+          const trialMs =
+            rawTrial && typeof rawTrial.toMillis === 'function'
+              ? rawTrial.toMillis()
+              : rawTrial && typeof rawTrial.seconds === 'number'
+              ? rawTrial.seconds * 1000
+              : 0;
+          const existingTrialActive = Boolean(
+            !data.trialRevoked && trialMs > 0 && Date.now() - trialMs < 7 * 24 * 60 * 60 * 1000
+          );
+          await syncPublicLeaderboard(data, existingAdmin || existingPaidVip || existingTrialActive);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
@@ -519,7 +585,9 @@ export default function App() {
         // ignore storage errors
       }
       if (user) {
-        handleUpdateProfileField({ dialect: nextDialect });
+        void handleUpdateProfileField({ dialect: nextDialect }).catch((err) => {
+          console.warn('Dialect sync skipped:', err);
+        });
       }
     },
     [user, handleUpdateProfileField]
@@ -527,6 +595,9 @@ export default function App() {
 
   const handleChangeTheme = useCallback(
     async (theme: LuxuryTheme) => {
+      if (theme === 'gold' && !isVipEffective) {
+        return;
+      }
       setLocalTheme(theme);
       try {
         localStorage.setItem('zindoofit_theme', theme);
@@ -534,13 +605,17 @@ export default function App() {
         // ignore storage errors
       }
       if (user) {
-        await updateDoc(doc(db, 'users', user.uid), {
-          customTheme: theme,
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await updateDoc(doc(db, 'users', user.uid), {
+            customTheme: theme,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          console.warn('Theme sync skipped:', err);
+        }
       }
     },
-    [user]
+    [user, isVipEffective]
   );
 
   // Admin VIP activation celebration + Auto-switch permanently to Gold & Black Royal CSS
@@ -670,7 +745,7 @@ export default function App() {
   };
 
   const handleStartFreeTrial = async () => {
-    if (!user || profile?.trialStartedAt) return;
+    if (!user || profile?.trialStartedAt || profile?.trialRevoked) return;
     try {
       setCelebrationIsTrial(true);
       setCelebrationOpen(true);
@@ -771,9 +846,17 @@ export default function App() {
     if (isVipEffective) return;
     const nextCount = freeChatsUsed + 1;
     setLocalFreeChats(nextCount);
-    localStorage.setItem('zindoofit_free_chats', String(nextCount));
+    try {
+      localStorage.setItem('zindoofit_free_chats', String(nextCount));
+    } catch {
+      // ignore storage errors
+    }
     if (user) {
-      await handleUpdateProfileField({ freeAiChatsUsed: nextCount });
+      try {
+        await handleUpdateProfileField({ freeAiChatsUsed: nextCount });
+      } catch (err) {
+        console.warn('Free chat counter sync skipped:', err);
+      }
     }
   };
 
@@ -803,23 +886,32 @@ export default function App() {
     paymentMethod: PaymentMethodId;
     transactionRef: string;
     note: string;
+    receiptImageData?: string;
   }) => {
     if (!user) return;
     const reqId = `pay_${Date.now()}`;
+    const docPayload: Record<string, unknown> = {
+      userId: user.uid,
+      userEmail: (user.email || '').slice(0, 160),
+      userName: (profile?.displayName || user.displayName || '').slice(0, 120),
+      planId: payload.planId,
+      amountIqd: payload.amountIqd,
+      paymentMethod: 'fib',
+      transactionRef: payload.transactionRef.trim().slice(0, 120),
+      note: payload.note.trim().slice(0, 500),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (
+      payload.receiptImageData &&
+      payload.receiptImageData.length <= 215000 &&
+      /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(payload.receiptImageData)
+    ) {
+      docPayload.receiptImageData = payload.receiptImageData;
+    }
     try {
-      await setDoc(doc(db, 'payment_requests', reqId), {
-        userId: user.uid,
-        userEmail: user.email || '',
-        userName: profile?.displayName || user.displayName || '',
-        planId: payload.planId,
-        amountIqd: payload.amountIqd,
-        paymentMethod: payload.paymentMethod,
-        transactionRef: payload.transactionRef,
-        note: payload.note,
-        status: 'pending',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'payment_requests', reqId), docPayload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `payment_requests/${reqId}`);
     }
@@ -905,7 +997,7 @@ export default function App() {
       <DialectProvider dialect={dialect} setDialect={handleChangeDialect}>
         <div
           dir="rtl"
-          data-theme={activeTheme}
+          data-theme="cyber"
           className="min-h-screen bg-[#05080F] text-slate-100 flex flex-col items-center justify-center gap-4 p-6"
         >
           <div className="w-12 h-12 rounded-2xl border-2 border-lime-400 border-t-transparent animate-spin" />
@@ -923,7 +1015,7 @@ export default function App() {
   if (!user) {
     return (
       <DialectProvider dialect={dialect} setDialect={handleChangeDialect}>
-        <div data-theme={activeTheme}>
+        <div data-theme="cyber">
           <GoogleLoginGate
             onSignIn={handleGoogleSignIn}
             loadingAuth={signingIn}
@@ -1166,7 +1258,6 @@ export default function App() {
                 {(
                   [
                     { id: 'cyber', label: tr('سایبەر', 'سایبەر'), swatch: 'bg-lime-400' },
-                    { id: 'gold', label: tr('زێڕین و ڕەش', 'زێڕین و ڕەش'), swatch: 'bg-amber-400' },
                     { id: 'amethyst', label: tr('ئەڵماس', 'ئەلماس'), swatch: 'bg-purple-400' },
                     { id: 'crimson', label: tr('یاقووت', 'یاقووت'), swatch: 'bg-rose-400' },
                   ] as const
@@ -1617,10 +1708,7 @@ export default function App() {
             scaleFreeMode={scaleFreeMode}
             onToggleScaleFree={() => setScaleFreeMode((v) => !v)}
             dialect={dialect}
-            onChangeDialect={(d) => {
-              setDialect(d);
-              handleUpdateProfileField({ dialect: d });
-            }}
+            onChangeDialect={handleChangeDialect}
             onUpdateLog={handleUpdateTodayLog}
             onNavigateTab={setActiveTab}
             onPrintReport={() => setPrintPreviewOpen(true)}
@@ -1646,7 +1734,9 @@ export default function App() {
             onToggleRamadan={() => {
               const next = !ramadanMode;
               setLocalRamadanMode(next);
-              handleUpdateProfileField({ ramadanMode: next });
+              void handleUpdateProfileField({ ramadanMode: next }).catch((err) => {
+                console.warn('Ramadan mode sync skipped:', err);
+              });
             }}
             onLogMeal={handleLogMeal}
             loggedMealsToday={loggedMealsToday}
@@ -1665,9 +1755,27 @@ export default function App() {
 
         {activeTab === 'features_100' && (
           <All100FeaturesHub
+            profile={profile}
+            todayLog={todayLog}
+            ramadanMode={ramadanMode}
+            posts={communityPosts}
+            leaderboard={leaderboard}
             onNavigateTab={setActiveTab}
+            onUpdateLog={handleUpdateTodayLog}
+            onLogMeal={handleLogMeal}
+            onChangeDialect={handleChangeDialect}
+            onToggleRamadan={() => {
+              const next = !ramadanMode;
+              setLocalRamadanMode(next);
+              if (user) {
+                void handleUpdateProfileField({ ramadanMode: next }).catch((err) => {
+                  console.warn('Ramadan mode sync skipped:', err);
+                });
+              }
+            }}
+            onPrintReport={() => setPrintPreviewOpen(true)}
             onVoiceLogMeal={(spoken) => {
-              handleLogMeal({
+              void handleLogMeal({
                 nameKu: spoken,
                 calories: 320,
                 protein: 22,
@@ -1676,6 +1784,8 @@ export default function App() {
                 mealType: 'lunch',
                 dateKey: TODAY_KEY(),
                 isKeto: true,
+              }).catch((err) => {
+                console.warn('Voice meal log skipped:', err);
               });
             }}
           />
@@ -1760,12 +1870,16 @@ export default function App() {
         onNavigateTab={setActiveTab}
         onStyleChange={(nextStyle) => {
           setLocalMascotStyle(nextStyle);
-          handleUpdateProfileField({ mascotStyle: nextStyle });
+          void handleUpdateProfileField({ mascotStyle: nextStyle }).catch((err) => {
+            console.warn('Mascot style sync skipped:', err);
+          });
         }}
         onPoke={() => {
           const nextPokes = mascotPokes + 1;
           setLocalMascotPokes(nextPokes);
-          handleUpdateProfileField({ mascotPokes: nextPokes });
+          void handleUpdateProfileField({ mascotPokes: nextPokes }).catch((err) => {
+            console.warn('Mascot poke sync skipped:', err);
+          });
         }}
       />
 

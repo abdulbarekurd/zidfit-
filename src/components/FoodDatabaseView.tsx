@@ -91,7 +91,11 @@ export const FoodDatabaseView: React.FC<FoodDatabaseViewProps> = ({
   const toggleFavorite = (id: string) => {
     setFavorites((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      localStorage.setItem('zindoofit_fav_foods', JSON.stringify(next));
+      try {
+        localStorage.setItem('zindoofit_fav_foods', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
       return next;
     });
   };
@@ -99,24 +103,30 @@ export const FoodDatabaseView: React.FC<FoodDatabaseViewProps> = ({
   const handleQuickLog = async (dish: KurdishDish) => {
     const today = new Date().toISOString().slice(0, 10);
     const dishTitle = dialect === 'badini' && dish.nameBadini ? dish.nameBadini : tr(dish.nameKu);
-    await onLogMeal({
-      nameKu: dishTitle,
-      calories: dish.calories,
-      protein: dish.protein,
-      fat: dish.fat,
-      netCarbs: dish.netCarbs,
-      mealType,
-      dateKey: today,
-      isKeto: dish.isKeto,
-    });
-    const mealLabel =
-      mealType === 'iftar'
-        ? tr('بەربانگ', 'بەربانگ')
-        : mealType === 'suhoor'
-        ? tr('پارشێو', 'پاشێڤ')
-        : tr('ژەمی ئەمڕۆ', 'دانێ ئەڤرۆ');
-    setLoggedBanner(`«${dishTitle}» ${tr('تۆمارکرا بۆ', 'هاتە تۆمارکرن بۆ')} ${mealLabel}`);
-    window.setTimeout(() => setLoggedBanner(null), 3000);
+    try {
+      await onLogMeal({
+        nameKu: dishTitle,
+        calories: dish.calories,
+        protein: dish.protein,
+        fat: dish.fat,
+        netCarbs: dish.netCarbs,
+        mealType,
+        dateKey: today,
+        isKeto: dish.isKeto,
+      });
+      const mealLabel =
+        mealType === 'iftar'
+          ? tr('بەربانگ', 'بەربانگ')
+          : mealType === 'suhoor'
+          ? tr('پارشێو', 'پاشێڤ')
+          : tr('ژەمی ئەمڕۆ', 'دانێ ئەڤرۆ');
+      setLoggedBanner(`«${dishTitle}» ${tr('تۆمارکرا بۆ', 'هاتە تۆمارکرن بۆ')} ${mealLabel}`);
+      window.setTimeout(() => setLoggedBanner(null), 3000);
+    } catch (err) {
+      console.warn('Quick meal log failed:', err);
+      setLoggedBanner(tr('تۆمارکردن سەرکەوتوو نەبوو، دووبارە هەوڵبدە', 'تۆمارکرن سەرنەکەفت، دیسان هەولبدە'));
+      window.setTimeout(() => setLoggedBanner(null), 3500);
+    }
   };
 
   const detectedAntiKeto = useMemo(() => {
